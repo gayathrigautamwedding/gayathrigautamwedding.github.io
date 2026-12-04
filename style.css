@@ -223,6 +223,39 @@ a:focus-visible {
   text-transform: uppercase;
 }
 
+.countdown {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(64px, 92px));
+  justify-content: center;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.countdown div {
+  display: grid;
+  min-height: 82px;
+  place-items: center;
+  align-content: center;
+  border: 1px solid rgba(219, 189, 131, .6);
+  background: rgba(91, 26, 32, .72);
+}
+
+.countdown strong {
+  color: var(--gold-light);
+  font-size: clamp(1.45rem, 5vw, 2.2rem);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.countdown span {
+  margin-top: 7px;
+  color: var(--paper);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: .62rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
 .section {
   width: min(100%, 1120px);
   margin: 0 auto;
@@ -257,6 +290,28 @@ a:focus-visible {
   margin: 32px auto 0;
 }
 
+.couple-photo {
+  width: min(100%, 280px);
+  margin: 32px auto 0;
+  padding: 12px 12px 18px;
+  border: 1px solid #dfcba2;
+  background: var(--white);
+  box-shadow: 0 14px 38px rgba(76, 53, 38, .08);
+}
+
+.couple-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.couple-photo figcaption {
+  margin-top: 12px;
+  color: var(--rose-dark);
+  font-size: clamp(1.15rem, 3vw, 1.45rem);
+  font-style: italic;
+}
+
 .couple-grid article {
   min-width: 0;
   padding: 28px 20px;
@@ -279,20 +334,21 @@ a:focus-visible {
   overflow: hidden;
 }
 
-.couple-portrait svg,
-.couple-portrait img {
+.couple-portrait svg {
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
 
-#events-list,
-#families-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-  gap: 20px;
-  margin-top: 38px;
-  text-align: left;
+.couple-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.bride-portrait img {
+  object-position: center;
 }
 
 article {
@@ -321,6 +377,11 @@ article p {
 .event-venue {
   margin-top: 12px;
   font-weight: 600;
+}
+
+.event-address {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
 
 .event-map-link {
@@ -394,21 +455,13 @@ article p {
   text-align: center;
 }
 
-.family-portrait {
-  width: 150px;
-  height: 150px;
-  margin: 0 auto 18px;
-  border: 1px solid #e2cfaa;
-  border-radius: 50%;
-  background: #fffdf9;
-  overflow: hidden;
-}
-
-.family-portrait img,
-.family-portrait svg {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+#events-list,
+#families-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 20px;
+  margin-top: 38px;
+  text-align: left;
 }
 
 #venue {
@@ -460,24 +513,75 @@ article p {
 }
 
 .footer {
-  padding: 50px 24px;
+  padding: clamp(56px, 8vw, 82px) 24px;
   color: var(--paper);
-  background: var(--rose-dark);
+  background: #3b0710;
 }
 
 .footer-flourish {
-  color: var(--gold-light);
+  position: relative;
+  display: block;
+  width: min(230px, 60vw);
+  height: 2px;
+  margin: 0 auto 38px;
+  background: var(--gold);
 }
 
-.footer p {
-  margin: 10px 0 0;
+.footer-flourish::before,
+.footer-flourish::after {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--gold);
+  content: "";
+  transform: translateY(-50%);
+}
+
+.footer-flourish::before {
+  left: 0;
+}
+
+.footer-flourish::after {
+  right: 0;
+}
+
+.footer-flourish span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 0 8px;
+  color: var(--gold);
+  background: #3b0710;
+  font-size: 1.5rem;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+}
+
+.footer-message {
+  margin: 0;
+  color: var(--paper);
+  font-size: clamp(1rem, 3vw, 1.35rem);
+  font-style: italic;
 }
 
 #footer-names {
+  max-width: 100%;
+  margin: 30px auto 0;
   color: var(--gold-light);
-  font-size: 1.5rem;
-  font-style: italic;
-  white-space: pre-line;
+  font-family: "Segoe Script", "Brush Script MT", cursive;
+  font-size: clamp(2rem, 6vw, 3.8rem);
+  line-height: 1.2;
+}
+
+#footer-hashtag {
+  margin: 22px 0 0;
+  color: var(--gold);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: .82rem;
+  letter-spacing: .3em;
+  text-transform: uppercase;
 }
 
 [hidden] {
@@ -522,6 +626,15 @@ article p {
 
   .cover-names {
     font-size: clamp(1.45rem, 7vw, 2.2rem);
+  }
+
+  .countdown {
+    grid-template-columns: repeat(4, minmax(52px, 1fr));
+    gap: 6px;
+  }
+
+  .countdown div {
+    min-height: 72px;
   }
 
   .cover-date,

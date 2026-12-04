@@ -1,13 +1,13 @@
 window.WEDDINGS = {
   "gayathri-gautam": {
-    names: "Gayathri Murali &\nGautam Mylapur",
-    brideName: "Gayathri Murali",
+    names: "Gautam Mylapur &\nGayatri Murali",
+    brideName: "Gayatri Murali",
     groomName: "Gautam Mylapur",
     groomShortName: "Gautam Mylapur",
     familyLocation: "HALDWANI, UTTARAKHAND",
     familyHost: "Smt. Savita & Shri Rajendra Kumar Lumba",
     familyDescription: "Grandson of Late Shri Brij Mohan Lumba & Late Smt. Chanchal Lumba\nBrother of Ahtin Gumber & Neha Gumber\nBeloved by his loving family and cherished by his near and dear relatives",
-    date: "19 & 20 January",
+    date: "15, 19 & 20 January",
 
     families: [
       {
@@ -21,6 +21,12 @@ window.WEDDINGS = {
     ],
 
     events: [
+      {
+        name: "Haldi",
+        date: "15 January",
+        time: "6:00 pm onwards",
+        venue: "haldiVenue"
+      },
       {
         name: "Groom's Entry",
         date: "19 January",
@@ -64,6 +70,12 @@ window.WEDDINGS = {
       name: "Athulyam Convention Centre",
       address: "Thirumalai Gardens, Subramaniam Palayam, GN Mills Post, Coimbatore, Tamil Nadu 641029",
       mapUrl: "https://maps.google.com/?q=Athulyam+Convention+Centre,+Coimbatore"
+    },
+
+    haldiVenue: {
+      name: "Location",
+      address: "4F, Mhada Complex, Virar West",
+      mapUrl: "https://maps.google.com/?q=4F,+Mhada+Complex,+Virar+West"
     },
 
     receptionVenue: {

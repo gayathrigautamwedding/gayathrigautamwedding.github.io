@@ -21,14 +21,42 @@ document.querySelector("#map-link").href = wedding.venue.mapUrl;
 document.querySelector("#reception-venue-name").textContent = wedding.receptionVenue.name;
 document.querySelector("#reception-venue-address").textContent = wedding.receptionVenue.address;
 document.querySelector("#reception-map-link").href = wedding.receptionVenue.mapUrl;
-document.querySelector("#footer-names").textContent = wedding.names;
+document.querySelector("#footer-names").textContent = `${wedding.groomName} & ${wedding.brideName}`;
+document.querySelector("#footer-hashtag").textContent =
+  `#${wedding.groomName.split(" ")[0]}Weds${wedding.brideName.split(" ")[0]}`;
+
+const countdownElement = document.querySelector("#countdown");
+const countdownTarget = new Date("2027-01-20T10:15:00+05:30");
+
+function updateCountdown() {
+  const remainingMilliseconds = countdownTarget.getTime() - Date.now();
+
+  if (remainingMilliseconds <= 0) {
+    countdownElement.querySelector("#countdown-days").textContent = "0";
+    countdownElement.querySelector("#countdown-hours").textContent = "0";
+    countdownElement.querySelector("#countdown-minutes").textContent = "0";
+    countdownElement.querySelector("#countdown-seconds").textContent = "0";
+    return;
+  }
+
+  const remainingSeconds = Math.floor(remainingMilliseconds / 1000);
+  const days = Math.floor(remainingSeconds / 86400);
+  const hours = Math.floor((remainingSeconds % 86400) / 3600);
+  const minutes = Math.floor((remainingSeconds % 3600) / 60);
+  const seconds = remainingSeconds % 60;
+
+  countdownElement.querySelector("#countdown-days").textContent = days;
+  countdownElement.querySelector("#countdown-hours").textContent = hours;
+  countdownElement.querySelector("#countdown-minutes").textContent = minutes;
+  countdownElement.querySelector("#countdown-seconds").textContent = seconds;
+}
+
+updateCountdown();
+window.setInterval(updateCountdown, 1000);
 
 document.querySelector("#families-list").innerHTML =
   wedding.families.map(family => `
     <article class="family-card">
-      ${family.title === "The Groom's Family"
-        ? '<div class="family-portrait groom-portrait"><img src="assets/groom.png" alt="Groom illustration"></div>'
-        : '<div class="family-portrait bride-portrait"><img src="assets/bride.png" alt="Bride illustration"></div>'}
       <h3>${family.title}</h3>
       <p>${family.details}</p>
     </article>
@@ -42,6 +70,7 @@ document.querySelector("#events-list").innerHTML =
         <h3>${event.name}</h3>
         <p>${event.date} · ${event.time}</p>
         <p class="event-venue">${venue.name}</p>
+        <p class="event-address">${venue.address}</p>
         <a class="event-map-link" href="${venue.mapUrl}" target="_blank" rel="noopener noreferrer">View venue on map <span aria-hidden="true">↗</span></a>
         ${event.fireworks ? '<button type="button" class="fireworks-button" aria-label="Light the fireworks"><span class="fireworks-icon" aria-hidden="true">✦</span><span>Light the fireworks</span></button>' : ""}
       </article>

@@ -1,6 +1,6 @@
 # Wedding Invitation
 
-A responsive wedding invitation website for Gayathri Murali and Gautam Mylapur.
+A responsive wedding invitation website for Gautam Mylapur and Gayatri Murali.
 
 ## Live website
 
