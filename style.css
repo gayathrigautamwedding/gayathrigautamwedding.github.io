@@ -675,6 +675,42 @@ article p {
   display: none !important;
 }
 
+@media (max-width: 900px) {
+  #events-list {
+    gap: 14px;
+  }
+
+  #events-list > article {
+    width: calc(100% - 32px);
+    margin: 0 0 0 auto;
+    padding: 22px;
+  }
+
+  #events-list > article:nth-child(odd),
+  #events-list > article:nth-child(even) {
+    margin-right: 0;
+    margin-left: auto;
+  }
+
+  #events-list > article:nth-child(odd)::before {
+    right: auto;
+    left: -30px;
+  }
+
+  #events-list > article:nth-child(even)::before {
+    left: -30px;
+  }
+
+  #events-list::before {
+    left: 10px;
+  }
+
+  .fireworks-button {
+    overflow-wrap: normal;
+    white-space: normal;
+  }
+}
+
 @media (max-width: 600px) {
   .cover::before {
     inset: 12px;
@@ -697,16 +733,6 @@ article p {
     grid-template-columns: 1fr;
   }
 
-  #events-list {
-    gap: 14px;
-  }
-
-  #events-list > article {
-    width: calc(100% - 32px);
-    margin: 0 0 0 auto;
-    padding: 22px;
-  }
-
   #events-list > article h3 {
     font-size: 1.05rem;
   }
@@ -714,19 +740,6 @@ article p {
   #events-list > article p,
   #events-list > article a {
     font-size: .78rem;
-  }
-
-  #events-list > article:nth-child(odd)::before {
-    right: auto;
-    left: -30px;
-  }
-
-  #events-list > article:nth-child(even)::before {
-    left: -30px;
-  }
-
-  #events-list::before {
-    left: 10px;
   }
 
   .fireworks-button {
