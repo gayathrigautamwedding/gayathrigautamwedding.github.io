@@ -21,7 +21,8 @@ document.querySelector("#map-link").href = wedding.venue.mapUrl;
 document.querySelector("#reception-venue-name").textContent = wedding.receptionVenue.name;
 document.querySelector("#reception-venue-address").textContent = wedding.receptionVenue.address;
 document.querySelector("#reception-map-link").href = wedding.receptionVenue.mapUrl;
-document.querySelector("#footer-names").textContent = `${wedding.groomName} & ${wedding.brideName}`;
+document.querySelector("#footer-names").textContent =
+  `${wedding.groomName.split(" ")[0]} & ${wedding.brideName.split(" ")[0]}`;
 document.querySelector("#footer-hashtag").textContent =
   `#${wedding.groomName.split(" ")[0]}Weds${wedding.brideName.split(" ")[0]}`;
 
@@ -156,6 +157,152 @@ document.querySelectorAll(".fireworks-button").forEach(button => {
   button.addEventListener("click", lightTheFireworks);
 });
 
+const petalsCanvas = document.createElement("canvas");
+petalsCanvas.className = "petals-canvas";
+petalsCanvas.setAttribute("aria-hidden", "true");
+document.body.appendChild(petalsCanvas);
+
+const petalsContext = petalsCanvas.getContext("2d");
+const reducedMotionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+let petalParticles = [];
+let petalsAnimationId = null;
+let petalsStarted = false;
+let previousPetalsFrame = null;
+
+if ("IntersectionObserver" in window && !reducedMotionPreference.matches) {
+  const eventCards = document.querySelectorAll("#events-list > article");
+
+  eventCards.forEach((card, index) => {
+    card.classList.add("event-reveal");
+    card.style.setProperty("--event-reveal-delay", `${index * 60}ms`);
+  });
+
+  const eventObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add("is-visible");
+        eventObserver.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.12 });
+
+  eventCards.forEach(card => eventObserver.observe(card));
+}
+
+function resizePetalsCanvas() {
+  const pixelRatio = window.devicePixelRatio || 1;
+  petalsCanvas.width = Math.round(window.innerWidth * pixelRatio);
+  petalsCanvas.height = Math.round(window.innerHeight * pixelRatio);
+  petalsContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+}
+
+function createPetalParticles() {
+  const colors = ["#d77b91", "#e7a3ad", "#f0c4c6", "#d9a928"];
+  const count = Math.min(30, Math.max(12, Math.round(window.innerWidth / 42)));
+
+  petalParticles = Array.from({ length: count }, () => ({
+    x: Math.random() * window.innerWidth,
+    y: Math.random() * window.innerHeight,
+    size: 5 + Math.random() * 7,
+    speed: 28 + Math.random() * 48,
+    drift: 12 + Math.random() * 28,
+    sway: Math.random() * Math.PI * 2,
+    swaySpeed: 0.7 + Math.random() * 1.1,
+    rotation: Math.random() * Math.PI * 2,
+    rotationSpeed: (Math.random() - 0.5) * 2.4,
+    color: colors[Math.floor(Math.random() * colors.length)]
+  }));
+}
+
+function drawPetal(petal) {
+  petalsContext.save();
+  petalsContext.translate(petal.x, petal.y);
+  petalsContext.rotate(petal.rotation);
+  petalsContext.globalAlpha = 0.7;
+  petalsContext.fillStyle = petal.color;
+  petalsContext.beginPath();
+  petalsContext.moveTo(0, -petal.size);
+  petalsContext.bezierCurveTo(
+    petal.size * 0.85, -petal.size * 0.55,
+    petal.size * 0.75, petal.size * 0.45,
+    0, petal.size
+  );
+  petalsContext.bezierCurveTo(
+    -petal.size * 0.75, petal.size * 0.45,
+    -petal.size * 0.85, -petal.size * 0.55,
+    0, -petal.size
+  );
+  petalsContext.fill();
+  petalsContext.restore();
+}
+
+function animatePetals(timestamp) {
+  if (document.hidden || reducedMotionPreference.matches || !petalsStarted) {
+    petalsAnimationId = null;
+    previousPetalsFrame = null;
+    return;
+  }
+
+  const elapsedSeconds = previousPetalsFrame === null
+    ? 0
+    : Math.min((timestamp - previousPetalsFrame) / 1000, 0.05);
+  previousPetalsFrame = timestamp;
+  petalsContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+  petalParticles.forEach(petal => {
+    petal.y += petal.speed * elapsedSeconds;
+    petal.sway += petal.swaySpeed * elapsedSeconds;
+    petal.x += Math.sin(petal.sway) * petal.drift * elapsedSeconds;
+    petal.rotation += petal.rotationSpeed * elapsedSeconds;
+
+    if (petal.y > window.innerHeight + petal.size) {
+      petal.y = -petal.size;
+      petal.x = Math.random() * window.innerWidth;
+    }
+
+    drawPetal(petal);
+  });
+
+  petalsAnimationId = window.requestAnimationFrame(animatePetals);
+}
+
+function startPetals() {
+  if (petalsAnimationId !== null || document.hidden || reducedMotionPreference.matches || !petalsStarted) {
+    return;
+  }
+
+  if (petalParticles.length === 0) {
+    createPetalParticles();
+  }
+  petalsAnimationId = window.requestAnimationFrame(animatePetals);
+}
+
+function stopPetals() {
+  if (petalsAnimationId !== null) {
+    window.cancelAnimationFrame(petalsAnimationId);
+    petalsAnimationId = null;
+  }
+  previousPetalsFrame = null;
+  petalsContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
+}
+
+resizePetalsCanvas();
+window.addEventListener("resize", resizePetalsCanvas);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    stopPetals();
+  } else {
+    startPetals();
+  }
+});
+reducedMotionPreference.addEventListener("change", () => {
+  if (reducedMotionPreference.matches) {
+    stopPetals();
+  } else {
+    startPetals();
+  }
+});
+
 const openButton = document.querySelector("#open-button");
 const cover = document.querySelector("#cover");
 const invitation = document.querySelector("#invitation");
@@ -168,8 +315,14 @@ document.querySelectorAll(".language-option").forEach(button => {
 });
 
 openButton.addEventListener("click", () => {
+  const backgroundMusic = document.querySelector("#background-music");
+  backgroundMusic.play().catch(error => {
+    console.error("Background music could not be played.", error);
+  });
   cover.hidden = true;
   invitation.hidden = false;
+  petalsStarted = true;
+  startPetals();
   invitation.scrollIntoView({ behavior: "smooth" });
 });
 

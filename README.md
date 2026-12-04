@@ -1,6 +1,6 @@
 # Wedding Invitation
 
-A responsive wedding invitation website for Gautam Mylapur and Gayatri Murali.
+A responsive wedding invitation website for Gautam Mylapur and Gayathri Murali.
 
 ## Live website
 
@@ -28,3 +28,4 @@ Update invitation information in `data.js`:
 - Ceremony and reception venues
 
 The page styles are in `style.css`, and interaction logic is in `script.js`.
+Background music is served from `assets/wedding-music.mp3` and starts when the invitation is opened. Falling petals animate during the invitation unless reduced motion is enabled.

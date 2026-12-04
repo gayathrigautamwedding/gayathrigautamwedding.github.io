@@ -1,13 +1,13 @@
 window.WEDDINGS = {
   "gayathri-gautam": {
-    names: "Gautam Mylapur &\nGayatri Murali",
-    brideName: "Gayatri Murali",
+    names: "Gautam Mylapur &\nGayathri Murali",
+    brideName: "Gayathri Murali",
     groomName: "Gautam Mylapur",
     groomShortName: "Gautam Mylapur",
     familyLocation: "HALDWANI, UTTARAKHAND",
     familyHost: "Smt. Savita & Shri Rajendra Kumar Lumba",
     familyDescription: "Grandson of Late Shri Brij Mohan Lumba & Late Smt. Chanchal Lumba\nBrother of Ahtin Gumber & Neha Gumber\nBeloved by his loving family and cherished by his near and dear relatives",
-    date: "15, 19 & 20 January",
+    date: "15–20 January",
 
     families: [
       {
@@ -30,7 +30,7 @@ window.WEDDINGS = {
       {
         name: "Groom's Entry",
         date: "19 January",
-        time: "4:30 pm onwards",
+        time: "4:00 pm onwards",
         venue: "venue"
       },
       {
@@ -46,7 +46,7 @@ window.WEDDINGS = {
         venue: "venue"
       },
       {
-        name: "Muhurtham",
+        name: "Muhurtam",
         date: "20 January",
         time: "10:15 am",
         venue: "venue"
@@ -67,9 +67,9 @@ window.WEDDINGS = {
     ],
 
     venue: {
-      name: "Athulyam Convention Centre",
+      name: "Athulayam Convention Centre",
       address: "Thirumalai Gardens, Subramaniam Palayam, GN Mills Post, Coimbatore, Tamil Nadu 641029",
-      mapUrl: "https://maps.google.com/?q=Athulyam+Convention+Centre,+Coimbatore"
+      mapUrl: "https://maps.google.com/?q=Athulayam+Convention+Centre,+Coimbatore"
     },
 
     haldiVenue: {
@@ -79,9 +79,9 @@ window.WEDDINGS = {
     },
 
     receptionVenue: {
-      name: "Aarambh Banquet Hall",
+      name: "Aarambh Banquets",
       address: "Parekh Corporation, Jerbai Wadia Rd, Dhabholkar Wadi, Next to Mahatma Phule College, Bhoiwada, Parel, Mumbai 400012",
-      mapUrl: "https://maps.google.com/?q=Aarambh+Banquet+Hall,+Parel,+Mumbai"
+      mapUrl: "https://maps.google.com/?q=Aarambh+Banquets,+Parel,+Mumbai"
     }
   }
 };
