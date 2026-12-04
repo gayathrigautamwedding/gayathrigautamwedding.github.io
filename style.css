@@ -699,8 +699,9 @@ article p {
   }
 
   #events-list > article {
-    width: calc(50% - 22px);
-    padding: 14px 12px;
+    width: calc(100% - 32px);
+    margin: 0 0 0 auto;
+    padding: 22px;
   }
 
   #events-list > article h3 {
@@ -713,11 +714,29 @@ article p {
   }
 
   #events-list > article:nth-child(odd)::before {
-    right: -30px;
+    right: auto;
+    left: -30px;
   }
 
   #events-list > article:nth-child(even)::before {
     left: -30px;
+  }
+
+  #events-list::before {
+    left: 10px;
+  }
+
+  .fireworks-button {
+    gap: 8px;
+    padding: 12px 14px;
+    font-size: .75rem;
+    letter-spacing: .06em;
+    overflow-wrap: normal;
+    white-space: normal;
+  }
+
+  .fireworks-button .fireworks-icon {
+    flex: 0 0 auto;
   }
 
   .couple-grid {
