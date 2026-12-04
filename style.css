@@ -306,10 +306,13 @@ a:focus-visible {
 }
 
 .couple-photo figcaption {
+  display: grid;
+  gap: .1em;
   margin-top: 12px;
   color: var(--rose-dark);
-  font-size: clamp(1.15rem, 3vw, 1.45rem);
+  font-size: clamp(1.05rem, 3vw, 1.35rem);
   font-style: italic;
+  line-height: 1.2;
 }
 
 .couple-grid article {
