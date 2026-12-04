@@ -402,20 +402,31 @@ article p {
 }
 
 .fireworks-button {
+  display: flex;
   align-self: center;
   width: min(100%, 330px);
+  max-width: 100%;
   min-height: 64px;
   margin-top: 24px;
+  padding: 12px 18px;
   border: 0;
   border-radius: 999px;
   color: #17120a;
   background: linear-gradient(135deg, #e7bd61 0%, #c9a24e 100%);
   box-shadow: 0 8px 24px rgba(201, 162, 78, .22);
+  gap: 10px;
+  flex-wrap: nowrap;
   font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(.86rem, 2.2vw, 1.05rem);
   font-weight: 700;
   letter-spacing: .12em;
   text-transform: uppercase;
+}
+
+.fireworks-button > span:last-child {
+  min-width: 0;
+  line-height: 1.25;
+  text-align: center;
 }
 
 .fireworks-button:hover {
@@ -681,20 +692,20 @@ article p {
   }
 
   #events-list > article {
-    width: calc(100% - 32px);
-    margin: 0 0 0 auto;
-    padding: 22px;
+    width: calc(50% - 22px);
+    padding: 20px;
   }
 
-  #events-list > article:nth-child(odd),
+  #events-list > article:nth-child(odd) {
+    margin-right: auto;
+  }
+
   #events-list > article:nth-child(even) {
-    margin-right: 0;
     margin-left: auto;
   }
 
   #events-list > article:nth-child(odd)::before {
-    right: auto;
-    left: -30px;
+    right: -30px;
   }
 
   #events-list > article:nth-child(even)::before {
@@ -702,7 +713,7 @@ article p {
   }
 
   #events-list::before {
-    left: 10px;
+    left: 50%;
   }
 
   .fireworks-button {
@@ -737,22 +748,37 @@ article p {
     font-size: 1.05rem;
   }
 
+  #events-list > article {
+    width: calc(50% - 16px);
+    padding: 16px 12px;
+  }
+
+  #events-list > article:nth-child(odd)::before {
+    right: -24px;
+  }
+
+  #events-list > article:nth-child(even)::before {
+    left: -24px;
+  }
+
   #events-list > article p,
   #events-list > article a {
     font-size: .78rem;
   }
 
   .fireworks-button {
-    gap: 8px;
-    padding: 12px 14px;
-    font-size: .75rem;
-    letter-spacing: .06em;
+    gap: 6px;
+    padding: 10px 8px;
+    font-size: .72rem;
+    letter-spacing: 0;
     overflow-wrap: normal;
     white-space: normal;
+    text-transform: none;
   }
 
   .fireworks-button .fireworks-icon {
     flex: 0 0 auto;
+    font-size: 1.2rem;
   }
 
   .couple-grid {
