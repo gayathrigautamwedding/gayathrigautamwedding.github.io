@@ -89,3 +89,7 @@ Run `node tests/background-effects.cjs` and the three existing controller test f
 ## Final validation (PR 6)
 
 See [release validation](tests/RELEASE-VALIDATION.md) for browser regression commands, before/after benchmarks, artifact interpretation and the physical-phone acceptance checklist. No guest-facing files are modified in this PR.
+
+## Restore the surprise reveal (PR 7)
+
+Guest feedback confirmed that PR 3's offscreen lead trigger and immediate visibility safeguard made the original fade-and-slide too easy to miss. Mobile now uses a single shared one-shot IntersectionObserver with the original `0px 0px -10% 0px` boundary and the full 600 ms tween, even after fast swipes. Already revealed items stay visible when scrolling back; newly encountered items still reveal. Desktop behavior, reduced-motion preference, all CSS, assets, and all other optimizations are unchanged. Very fast swipes may briefly encounter a fading item; this intentional tradeoff preserves the surprise effect. Updated controller tests and a real-browser probe check initial concealment and the actual animation duration.
