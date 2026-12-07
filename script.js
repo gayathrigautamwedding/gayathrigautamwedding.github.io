@@ -813,8 +813,10 @@ function setVineLeaf(node, growth) {
 function applyVineProgress(progress) {
   if (!vineGeometry) return;
   const amount = Math.max(0, Math.min(1, progress));
+  if (Math.abs(amount - vineGeometry.progress) < .0001) return;
   vineGeometry.progress = amount;
-  vineGeometry.stem.style.strokeDashoffset = String(1 - amount);
+  vineGeometry.growthRect.setAttribute("height", String(amount === 1
+    ? vineGeometry.height : vinePointAtLength(vineGeometry.lookup, amount * vineGeometry.length).y));
   const nodes = vineGeometry.nodes;
   const ramp = Math.min(.012, 24 / vineGeometry.length);
   let nextHead = vineHeadIndex;
@@ -934,14 +936,21 @@ function rebuildVine(force = false) {
   visible.setAttribute("fill", "url(#vine-countdown-gap)");
   mask.append(visible);
   defs.append(gradient, mask);
+  const growthClip = document.createElementNS(svgNamespace, "clipPath");
+  growthClip.setAttribute("id", "vine-growth-clip");
+  growthClip.setAttribute("clipPathUnits", "userSpaceOnUse");
+  const growthRect = document.createElementNS(svgNamespace, "rect");
+  growthRect.setAttribute("width", String(width));
+  growthRect.setAttribute("height", "0");
+  growthClip.append(growthRect);
+  defs.append(growthClip);
   const vineGroup = document.createElementNS(svgNamespace, "g");
   vineGroup.setAttribute("mask", "url(#vine-countdown-mask)");
+  vineGroup.setAttribute("clip-path", "url(#vine-growth-clip)");
   const stem = document.createElementNS(svgNamespace, "path");
   stem.setAttribute("class", "vine-stem");
   stem.setAttribute("d", path);
-  stem.setAttribute("pathLength", "1");
   const animated = Boolean(window.gsap && window.ScrollTrigger && !reducedMotionPreference.matches);
-  stem.style.strokeDashoffset = animated ? "1" : "0";
   const parts = [stem];
   const nodes = [];
   const random = seededRandom(1187);
@@ -993,7 +1002,7 @@ function rebuildVine(force = false) {
   vineGroup.append(...parts);
   vineSvg.replaceChildren(defs, vineGroup);
   vineHeadIndex = 0;
-  vineGeometry = { top, width, height, endY, length: totalLength, lookup, nodes, stem, progress: 0, keepouts };
+  vineGeometry = { top, width, height, endY, length: totalLength, lookup, nodes, growthRect, progress: -1, keepouts };
   if (animated) updateVineFromScroll();
   else applyVineProgress(1);
   window.ScrollTrigger?.refresh();
@@ -1058,7 +1067,6 @@ document.addEventListener("DOMContentLoaded", () => {
         trigger: ivoryZone,
         start: "top bottom",
         end: "bottom top",
-        scrub: .6,
         onUpdate: updateVineFromScroll
       });
       updateVineFromScroll();

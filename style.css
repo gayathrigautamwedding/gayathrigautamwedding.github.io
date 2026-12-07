@@ -602,8 +602,6 @@ a:focus-visible {
 .vine-stem {
   stroke-width: 1.6;
   opacity: .42;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
   vector-effect: non-scaling-stroke;
 }
 .vine-leaf { fill: var(--gold); opacity: .3; }
