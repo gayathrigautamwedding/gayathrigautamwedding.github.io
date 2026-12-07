@@ -116,10 +116,7 @@ eventsList.innerHTML =
 eventsList.prepend(timelineLine);
 const eventCards = Array.from(eventsList.querySelectorAll(":scope > article"));
 eventsList.querySelectorAll(".event-venue-details").forEach(details => {
-  details.addEventListener("toggle", () => window.requestAnimationFrame(() => {
-    positionTimeline();
-    window.ScrollTrigger?.refresh();
-  }));
+  details.addEventListener("toggle", () => requestScrollLayout(true));
 });
 const timelineDots = eventCards.map(() => {
   const dot = document.createElement("span");
@@ -129,29 +126,59 @@ const timelineDots = eventCards.map(() => {
   return dot;
 });
 
+let timelineSignature = "";
+let scrollLayoutFrame = null;
+let scrollLayoutNeedsTimeline = false;
+let lastTimelineWidth = window.innerWidth;
+
 function positionTimeline() {
   if (eventCards.length < 2 || eventsList.closest("[hidden]")) return;
   const phone = window.innerWidth <= 700;
   const dotOffset = phone ? 24 : 28;
   const dotRadius = phone ? 6 : 8;
-  const firstCenter = eventCards[0].offsetTop + dotOffset;
-  const lastCenter = eventCards[eventCards.length - 1].offsetTop + dotOffset;
+  // Collect all layout reads before touching SVG or dot styles.
+  const offsets = eventCards.map(card => card.offsetTop);
+  const signature = [phone, ...offsets].join(":");
+  if (signature === timelineSignature) return;
+  timelineSignature = signature;
+  const firstCenter = offsets[0] + dotOffset;
+  const lastCenter = offsets[offsets.length - 1] + dotOffset;
   const length = Math.max(1, lastCenter - firstCenter);
   timelineLine.style.top = `${firstCenter}px`;
   timelineLine.style.height = `${length}px`;
   timelineLine.setAttribute("viewBox", `0 0 2 ${length}`);
   timelineLine.querySelector("path").setAttribute("d", `M1 0V${length}`);
   timelineDots.forEach((dot, index) => {
-    dot.style.top = `${eventCards[index].offsetTop + dotOffset - dotRadius}px`;
+    dot.style.top = `${offsets[index] + dotOffset - dotRadius}px`;
   });
 }
-positionTimeline();
-window.addEventListener("resize", () => window.requestAnimationFrame(positionTimeline));
-if (document.fonts) document.fonts.ready.then(() => {
+
+function requestScrollLayout(needsTimeline = false) {
   if (eventsList.closest("[hidden]")) return;
-  positionTimeline();
-  window.ScrollTrigger?.refresh();
+  scrollLayoutNeedsTimeline ||= needsTimeline;
+  if (scrollLayoutFrame !== null) return;
+  scrollLayoutFrame = window.requestAnimationFrame(() => {
+    scrollLayoutFrame = null;
+    const updateTimeline = scrollLayoutNeedsTimeline;
+    scrollLayoutNeedsTimeline = false;
+    if (eventsList.closest("[hidden]")) return;
+    if (updateTimeline) positionTimeline();
+    window.ScrollTrigger?.refresh();
+  });
+}
+
+window.addEventListener("resize", () => {
+  const width = window.innerWidth;
+  if (width === lastTimelineWidth) return;
+  lastTimelineWidth = width;
+  requestScrollLayout(true);
 });
+if (document.fonts) document.fonts.ready.then(() => requestScrollLayout(true));
+if ("ResizeObserver" in window) {
+  // Detect actual event-card layout changes, not mobile toolbar height changes.
+  const timelineObserver = new ResizeObserver(() => requestScrollLayout(true));
+  timelineObserver.observe(eventsList);
+}
 
 document.querySelector("#families-list").innerHTML = wedding.families.map(family => `
   <article class="family-card">
@@ -1111,7 +1138,7 @@ function rebuildVine(force = false, refreshScroll = true) {
   vineGeometry = { top, width, height, endY, length: totalLength, lookup, nodes, stem, stemLength: stem.getTotalLength(), progress: -1, keepouts };
   if (animated) updateVineFromScroll();
   else applyVineProgress(1);
-  if (refreshScroll) window.ScrollTrigger?.refresh();
+  if (refreshScroll) requestScrollLayout();
 }
 
 function scheduleVineRebuild(force = false) {
@@ -1143,9 +1170,73 @@ function ensureVine() {
   });
 }
 
+// Two observers share a one-shot state machine. The lead region starts the
+// original animation just off-screen; the inner viewport prevents a fast swipe
+// from leaving an already visible card blank. No per-scroll layout polling.
+function createMobileRevealController(gsap, Observer, viewportHeight) {
+  const states = new Map();
+  const lead = Math.max(100, Math.min(240, Math.round(viewportHeight * .25)));
+  const inset = Math.max(30, Math.round(viewportHeight * .15));
+  let disposed = false;
+
+  function finish(element) {
+    const state = states.get(element);
+    if (!state || disposed) return;
+    state.tween?.kill();
+    states.delete(element);
+    early.unobserve(element);
+    visible.unobserve(element);
+    gsap.set(element, { opacity: 1, x: 0, y: 0 });
+  }
+
+  function start(element) {
+    const state = states.get(element);
+    if (!state || state.tween || disposed) return;
+    early.unobserve(element);
+    state.tween = gsap.to(element, {
+      opacity: 1, x: 0, y: 0, duration: .6, ease: "none",
+      onComplete: () => {
+        if (disposed || states.get(element) !== state) return;
+        states.delete(element);
+        visible.unobserve(element);
+      }
+    });
+  }
+
+  const early = new Observer(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) start(entry.target);
+    });
+  }, { rootMargin: `${lead}px 0px ${lead}px 0px` });
+  const visible = new Observer(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) finish(entry.target);
+    });
+  }, { rootMargin: `-${inset}px 0px -${inset}px 0px` });
+
+  return {
+    add(element, from) {
+      if (disposed || states.has(element)) return;
+      gsap.set(element, from);
+      states.set(element, { tween: null });
+      early.observe(element);
+      visible.observe(element);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      early.disconnect();
+      visible.disconnect();
+      states.forEach(state => state.tween?.kill());
+      states.clear();
+    }
+  };
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   if (!window.gsap || !window.ScrollTrigger) return;
   window.gsap.registerPlugin(window.ScrollTrigger);
+  window.ScrollTrigger.config({ ignoreMobileResize: true });
   const media = window.gsap.matchMedia();
   let started = false;
   initializeScrollEffects = () => {
@@ -1153,16 +1244,8 @@ document.addEventListener("DOMContentLoaded", () => {
     started = true;
     media.add("(prefers-reduced-motion: no-preference)", () => {
       const lightScroll = window.matchMedia("(hover: none) and (pointer: coarse)").matches || window.innerWidth <= 700;
-      const revealObserver = lightScroll && "IntersectionObserver" in window
-        ? new IntersectionObserver(entries => {
-            entries.forEach(entry => {
-              if (!entry.isIntersecting) return;
-              revealObserver.unobserve(entry.target);
-              window.gsap.to(entry.target, {
-                opacity: 1, x: 0, y: 0, duration: .6, ease: "none"
-              });
-            });
-          }, { rootMargin: "0px 0px -10% 0px" })
+      const mobileReveals = lightScroll && "IntersectionObserver" in window
+        ? createMobileRevealController(window.gsap, window.IntersectionObserver, window.innerHeight)
         : null;
       const revealSelector = [
         "#couple > .eyebrow", "#couple > h2", "#couple > .couple-photo", "#couple .couple-grid > article",
@@ -1175,9 +1258,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const eventIndex = eventCards.indexOf(element);
         const from = { opacity: 0, y: lightScroll ? 20 : 40 };
         if (eventIndex !== -1) from.x = eventIndex % 2 ? (lightScroll ? 20 : 40) : (lightScroll ? -20 : -40);
-        if (revealObserver) {
-          window.gsap.set(element, from);
-          revealObserver.observe(element);
+        if (mobileReveals) {
+          mobileReveals.add(element, from);
           return;
         }
         window.gsap.fromTo(element, from, {
@@ -1204,9 +1286,9 @@ document.addEventListener("DOMContentLoaded", () => {
         scrollTrigger: { trigger: eventsList, start: "top 85%", end: "bottom 40%", scrub: true }
       });
 
-      return () => revealObserver?.disconnect();
+      return () => mobileReveals?.dispose();
     });
-    window.requestAnimationFrame(() => window.ScrollTrigger.refresh());
+    requestScrollLayout();
   };
   if (!invitation.hidden && openingPreparationStage >= 3) initializeScrollEffects();
 });
