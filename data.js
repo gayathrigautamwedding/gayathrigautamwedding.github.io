@@ -4,19 +4,32 @@ window.WEDDINGS = {
     brideName: "Gayathri Murali",
     groomName: "Gautam Mylapur",
     groomShortName: "Gautam Mylapur",
-    familyLocation: "HALDWANI, UTTARAKHAND",
-    familyHost: "Smt. Savita & Shri Rajendra Kumar Lumba",
-    familyDescription: "Grandson of Late Shri Brij Mohan Lumba & Late Smt. Chanchal Lumba\nBrother of Ahtin Gumber & Neha Gumber\nBeloved by his loving family and cherished by his near and dear relatives",
-    date: "15–20 January",
+    invitationWording: "",
+    date: "15 – 23 January 2027",
+
+    parents: [
+      "Udayakumar Mylapur & Kameshwari Mylapur",
+      "Murali Ramaswamy & Pavithra Murali"
+    ],
 
     families: [
       {
         title: "The Groom's Family",
-        details: "Mr. Udayakumar Mylapur & Mrs. Kameshwari Mylapur"
+        details: "Udayakumar Mylapur & Kameshwari Mylapur",
+        photo: "assets/family-groom-800.webp",
+        photoLarge: "assets/family-groom-1600.webp",
+        photoWidth: 798,
+        photoHeight: 532,
+        alt: "The groom's family"
       },
       {
         title: "The Bride's Family",
-        details: "Mr. Murali Ramaswamy & Mrs. Pavithra Murali"
+        details: "Murali Ramaswamy & Pavithra Murali",
+        photo: "assets/family-bride-800.webp",
+        photoLarge: "assets/family-bride-1600.webp",
+        photoWidth: 798,
+        photoHeight: 532,
+        alt: "The bride's family"
       }
     ],
 
@@ -30,13 +43,13 @@ window.WEDDINGS = {
       {
         name: "Groom's Entry",
         date: "19 January",
-        time: "4:00 pm onwards",
+        time: "4:00 PM",
         venue: "venue"
       },
       {
         name: "Sangeet",
         date: "19 January",
-        time: "6:00 pm onwards",
+        time: "After Groom's Entry",
         venue: "venue"
       },
       {
@@ -48,7 +61,7 @@ window.WEDDINGS = {
       {
         name: "Muhurtam",
         date: "20 January",
-        time: "10:15 am",
+        time: "10:15 – 11:15 am",
         venue: "venue"
       },
       {
@@ -68,6 +81,7 @@ window.WEDDINGS = {
 
     venue: {
       name: "Athulayam Convention Centre",
+      shortAddress: "Coimbatore, Tamil Nadu",
       address: "Thirumalai Gardens, Subramaniam Palayam, GN Mills Post, Coimbatore, Tamil Nadu 641029",
       mapUrl: "https://maps.google.com/?q=Athulayam+Convention+Centre,+Coimbatore"
     },
@@ -80,6 +94,7 @@ window.WEDDINGS = {
 
     receptionVenue: {
       name: "Aarambh Banquets",
+      shortAddress: "Parel, Mumbai, Maharashtra",
       address: "Parekh Corporation, Jerbai Wadia Rd, Dhabholkar Wadi, Next to Mahatma Phule College, Bhoiwada, Parel, Mumbai 400012",
       mapUrl: "https://maps.google.com/?q=Aarambh+Banquets,+Parel,+Mumbai"
     }

@@ -3,49 +3,69 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Wedding Invitation</title>
-  <link rel="stylesheet" href="style.css?v=responsive-zigzag-20261204">
+  <title>Gautam &amp; Gayathri · 15 – 23 January 2027</title>
+  <meta name="description" content="Gautam and Gayathri's wedding celebrations, 15 – 23 January 2027, at Athulayam Convention Centre, Coimbatore, and Aarambh Banquets, Mumbai.">
+  <meta property="og:title" content="Gautam &amp; Gayathri · 15 – 23 January 2027">
+  <meta property="og:description" content="Join us in celebrating the wedding of Gautam &amp; Gayathri">
+  <meta property="og:url" content="https://vaishnavipadmawar.github.io/Wedding-Invitation/">
+  <meta property="og:image" content="https://vaishnavipadmawar.github.io/Wedding-Invitation/assets/og.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://vaishnavipadmawar.github.io/Wedding-Invitation/assets/og.jpg">
+  <meta name="theme-color" content="#5B1A2D">
+  <link rel="preload" as="image" href="assets/wax-seal.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&amp;family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&amp;family=Jost:wght@400&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=card-20261206">
   <script src="data.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js" defer></script>
   <script src="script.js" defer></script>
 </head>
 <body>
-  <audio id="background-music" src="assets/wedding-music.mp3" preload="none" loop></audio>
   <section class="cover" id="cover">
-    <div class="cover-card">
-      <p class="eyebrow">With joyful hearts</p>
-      <p class="cover-invitation">You are warmly invited to celebrate</p>
-      <h1>Our Wedding</h1>
-      <p class="cover-names" id="cover-names">Partner One &amp; Partner Two</p>
-      <p class="cover-date" id="cover-date">Wedding date will go here</p>
-      <button id="open-button">Open your invitation <span aria-hidden="true">↓</span></button>
+    <div class="cover-interior" aria-hidden="true"></div>
+    <div class="cover-pocket" aria-hidden="true"></div>
+    <div class="cover-flap-shadow" aria-hidden="true"><span></span></div>
+    <div class="cover-flap">
+      <div class="cover-flap-face" aria-hidden="true"></div>
+      <div class="cover-card">
+        <p class="eyebrow">With joyful hearts</p>
+        <h1 class="cover-names" id="cover-names" aria-label="Gautam Mylapur and Gayathri Murali"><span class="cover-name-line">Gautam Mylapur</span><span class="cover-name-ampersand">&amp;</span><span class="cover-name-line">Gayathri Murali</span></h1>
+        <p class="cover-date" id="cover-date">15 – 23 January 2027</p>
+      </div>
+      <svg class="cover-flap-edge" aria-hidden="true"><polyline/></svg>
+      <button class="seal-button" id="open-button" type="button" aria-label="Open invitation">
+        <picture>
+          <source srcset="assets/wax-seal.webp" type="image/webp">
+          <source srcset="assets/wax-seal.png" type="image/png">
+          <img class="wax-seal" src="assets/wax-seal.webp" alt="" width="640" height="640" decoding="async">
+        </picture>
+      </button>
     </div>
+    <svg class="cover-frame" aria-hidden="true"><path class="cover-frame-outer"/><path class="cover-frame-inner"/></svg>
+    <button id="skip-button" type="button">Skip animation</button>
   </section>
 
-  <main id="invitation" hidden>
+  <main id="invitation" hidden inert>
     <header class="hero">
+      <svg class="hero-arch" viewBox="0 0 1000 1300" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M70 1300V440C70 210 170 50 500 50C830 50 930 210 930 440V1300"/>
+        <path d="M80 1300V440C80 215 180 60 500 60C820 60 920 215 920 440V1300"/>
+      </svg>
       <div class="hero-content">
-        <p class="eyebrow">Together with their families</p>
-        <p class="hero-intro">We joyfully invite you to celebrate the wedding of</p>
-        <h1 id="couple-names">Partner One &amp; Partner Two</h1>
-        <span class="hero-divider" aria-hidden="true"></span>
-        <p class="hero-date" id="wedding-date">Wedding date will go here</p>
-        <div class="countdown" id="countdown" aria-label="Countdown to the wedding">
-          <div><strong id="countdown-days">0</strong><span>Days</span></div>
-          <div><strong id="countdown-hours">0</strong><span>Hours</span></div>
-          <div><strong id="countdown-minutes">0</strong><span>Minutes</span></div>
-          <div><strong id="countdown-seconds">0</strong><span>Seconds</span></div>
-        </div>
+        <h1 id="couple-names" tabindex="-1" aria-label="Gautam Mylapur and Gayathri Murali"><span id="hero-groom">Gautam</span><span class="name-ampersand hero-ampersand" aria-hidden="true">&amp;</span><span id="hero-bride">Gayathri</span></h1>
+        <p class="hero-intro" id="hero-family-line"><span class="hero-family-intro">Together with their families</span><span class="hero-parent">Udayakumar Mylapur &amp; Kameshwari Mylapur</span><span class="hero-parent">Murali Ramaswamy &amp; Pavithra Murali</span></p>
+        <p class="hero-date" id="wedding-date">15 – 23 January 2027</p>
       </div>
     </header>
+    <div class="ivory-zone">
+      <svg class="vine" aria-hidden="true"></svg>
 <section class="section" id="couple">
   <p class="eyebrow">Two lives, one celebration</p>
   <h2>Meet the Couple</h2>
   <figure class="couple-photo">
       <img src="assets/wedding-couple.png" alt="Gautam Mylapur and Gayathri Murali">
-      <figcaption>
-        <span>Gautam Mylapur &amp;</span>
-        <span>Gayathri Murali</span>
-      </figcaption>
   </figure>
   <div class="couple-grid">
     <article>
@@ -53,14 +73,14 @@
       <div class="couple-portrait groom-portrait">
         <img src="assets/groom.png" alt="Gautam Mylapur">
       </div>
-      <h3 id="groom-name">Groom name</h3>
+      <h3 id="groom-name">Gautam Mylapur</h3>
     </article>
     <article>
       <p class="eyebrow">The Bride</p>
       <div class="couple-portrait bride-portrait" aria-label="Bride portrait">
         <img src="assets/bride.png" alt="Gayathri Murali">
       </div>
-      <h3 id="bride-name">Bride name</h3>
+      <h3 id="bride-name">Gayathri Murali</h3>
     </article>
   </div>
 </section>
@@ -68,7 +88,10 @@
       <p class="eyebrow">A few days of joy</p>
       <h2>Wedding Celebrations</h2>
       <p class="section-intro">Join us for every special moment.</p>
-      <div id="events-list"></div>
+      <div id="events-list">
+        <svg class="timeline-line" aria-hidden="true"><path pathLength="1"/></svg>
+      </div>
+      <button type="button" class="fireworks-button">Celebrate with us</button>
     </section>
 
     <section class="section" id="families">
@@ -77,29 +100,29 @@
       <div id="families-list"></div>
     </section>
 
-    <section class="section" id="venue">
-      <p class="eyebrow">Save the location</p>
-      <h2>The Venue</h2>
-      <div class="venue-card">
-        <span class="venue-mark" aria-hidden="true">⌖</span>
-        <h3 id="venue-name">Venue name will go here</h3>
-        <p id="venue-address">Venue address will go here</p>
-        <a id="map-link" href="#" target="_blank" rel="noopener noreferrer">View on map <span aria-hidden="true">↗</span></a>
-      </div>
-      <div class="venue-card">
-        <span class="venue-mark" aria-hidden="true">⌖</span>
-        <h3 id="reception-venue-name">Reception venue name will go here</h3>
-        <p id="reception-venue-address">Reception venue address will go here</p>
-        <a id="reception-map-link" href="#" target="_blank" rel="noopener noreferrer">View on map <span aria-hidden="true">↗</span></a>
+    <section class="section" id="counting-down">
+      <p class="eyebrow">Counting down</p>
+      <h2>Until We Tie the Knot</h2>
+      <div class="countdown" id="countdown" role="timer" aria-live="off" aria-label="Countdown to the wedding">
+        <div><strong id="countdown-days">0</strong><span>Days</span></div>
+        <div><strong id="countdown-hours">0</strong><span>Hours</span></div>
+        <div><strong id="countdown-minutes">0</strong><span>Minutes</span></div>
+        <div><strong id="countdown-seconds">0</strong><span>Seconds</span></div>
       </div>
     </section>
+    </div>
 
     <footer class="footer">
-      <span class="footer-flourish" aria-hidden="true"><span>❖</span></span>
-      <p id="footer-names">Partner One &amp; Partner Two</p>
+      <span class="footer-rule" aria-hidden="true"></span>
+      <p id="footer-names">Gautam <span class="name-ampersand">&amp;</span> Gayathri</p>
+      <p id="footer-date">15 – 23 January 2027</p>
       <p class="footer-message">With love &amp; blessings — we await your presence.</p>
-      <p id="footer-hashtag"></p>
+      <p id="footer-hashtag">#GautamWedsGayathri</p>
     </footer>
   </main>
+  <audio id="background-music" src="assets/wedding-music.mp3" preload="metadata"></audio>
+  <button id="music-toggle" type="button" aria-label="Mute music" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="speaker-shape" d="M3 9v6h4l5 4V5L7 9H3Z"/><path class="speaker-wave" d="M16 8c2 2 2 6 0 8M19 5c4 4 4 10 0 14"/><path class="speaker-muted" d="M16 9l5 6m0-6-5 6"/></svg>
+  </button>
 </body>
 </html>

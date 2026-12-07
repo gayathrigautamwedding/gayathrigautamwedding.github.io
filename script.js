@@ -1,3 +1,9 @@
+const MUSIC_START_SECONDS = 5.5;
+const MUSIC_VOLUME = 0.36;
+const FADE_IN_SECONDS = 3;
+const FADE_OUT_SECONDS = 4;
+const MUSIC_TEST_MODE = new URLSearchParams(window.location.search).get("musictest") === "1";
+
 const coupleId =
   new URLSearchParams(window.location.search).get("couple") ||
   Object.keys(window.WEDDINGS)[0];
@@ -8,21 +14,47 @@ if (!wedding) {
   throw new Error(`No wedding details found for "${coupleId}".`);
 }
 
-document.title = `${wedding.names} | Wedding Invitation`;
-document.querySelector("#cover-names").textContent = wedding.names;
+function ampersand() {
+  const span = document.createElement("span");
+  span.className = "name-ampersand";
+  span.textContent = "&";
+  return span;
+}
+
+const coverNames = document.querySelector("#cover-names");
+const coverGroom = document.createElement("span");
+coverGroom.className = "cover-name-line";
+coverGroom.textContent = wedding.groomName;
+const coverAmpersand = document.createElement("span");
+coverAmpersand.className = "cover-name-ampersand";
+coverAmpersand.textContent = "&";
+const coverBride = document.createElement("span");
+coverBride.className = "cover-name-line";
+coverBride.textContent = wedding.brideName;
+coverNames.replaceChildren(coverGroom, coverAmpersand, coverBride);
+coverNames.setAttribute("aria-label", `${wedding.groomName} and ${wedding.brideName}`);
 document.querySelector("#cover-date").textContent = wedding.date;
 document.querySelector("#groom-name").textContent = wedding.groomShortName || wedding.groomName.split(" ")[0];
-document.querySelector("#couple-names").textContent = wedding.names;
+document.querySelector("#hero-groom").textContent = wedding.groomName.split(" ")[0];
+document.querySelector("#hero-bride").textContent = wedding.brideName.split(" ")[0];
+document.querySelector("#couple-names").setAttribute("aria-label", `${wedding.groomName} and ${wedding.brideName}`);
+const heroFamilyLine = document.querySelector("#hero-family-line");
+const heroFamilyIntro = document.createElement("span");
+heroFamilyIntro.className = "hero-family-intro";
+heroFamilyIntro.textContent = wedding.invitationWording || "Together with their families";
+heroFamilyLine.replaceChildren(heroFamilyIntro);
+wedding.parents.filter(Boolean).forEach(parentLine => {
+  const parent = document.createElement("span");
+  parent.className = "hero-parent";
+  parent.textContent = parentLine;
+  heroFamilyLine.append(parent);
+});
 document.querySelector("#bride-name").textContent = wedding.brideName;
 document.querySelector("#wedding-date").textContent = wedding.date;
-document.querySelector("#venue-name").textContent = wedding.venue.name;
-document.querySelector("#venue-address").textContent = wedding.venue.address;
-document.querySelector("#map-link").href = wedding.venue.mapUrl;
-document.querySelector("#reception-venue-name").textContent = wedding.receptionVenue.name;
-document.querySelector("#reception-venue-address").textContent = wedding.receptionVenue.address;
-document.querySelector("#reception-map-link").href = wedding.receptionVenue.mapUrl;
-document.querySelector("#footer-names").textContent =
-  `${wedding.groomName.split(" ")[0]} & ${wedding.brideName.split(" ")[0]}`;
+document.querySelector("#footer-names").replaceChildren(
+  `${wedding.groomName.split(" ")[0]} `, ampersand(), ` ${wedding.brideName.split(" ")[0]}`
+);
+document.querySelector("#footer-date").textContent = wedding.date;
 document.querySelector("#footer-hashtag").textContent =
   `#${wedding.groomName.split(" ")[0]}Weds${wedding.brideName.split(" ")[0]}`;
 
@@ -32,11 +64,9 @@ const countdownTarget = new Date("2027-01-20T10:15:00+05:30");
 function updateCountdown() {
   const remainingMilliseconds = countdownTarget.getTime() - Date.now();
 
+  if (!countdownElement) return;
   if (remainingMilliseconds <= 0) {
-    countdownElement.querySelector("#countdown-days").textContent = "0";
-    countdownElement.querySelector("#countdown-hours").textContent = "0";
-    countdownElement.querySelector("#countdown-minutes").textContent = "0";
-    countdownElement.querySelector("#countdown-seconds").textContent = "0";
+    countdownElement.textContent = "The moment is here!";
     return;
   }
 
@@ -52,110 +82,223 @@ function updateCountdown() {
   countdownElement.querySelector("#countdown-seconds").textContent = seconds;
 }
 
-updateCountdown();
-window.setInterval(updateCountdown, 1000);
+if (countdownElement) {
+  updateCountdown();
+  window.setInterval(updateCountdown, 1000);
+}
 
-document.querySelector("#families-list").innerHTML =
-  wedding.families.map(family => `
-    <article class="family-card">
-      <h3>${family.title}</h3>
-      <p>${family.details}</p>
-    </article>
-  `).join("");
-
-document.querySelector("#events-list").innerHTML =
+const eventsList = document.querySelector("#events-list");
+const timelineLine = eventsList.querySelector(".timeline-line");
+const addressToggleShownFor = new Set();
+eventsList.innerHTML =
   wedding.events.map(event => {
     const venue = wedding[event.venue];
+    const showAddressToggle = Boolean(venue.shortAddress) && !addressToggleShownFor.has(event.venue);
+    if (showAddressToggle) addressToggleShownFor.add(event.venue);
+    const venueLine = venue.name === "Location" ? "" : showAddressToggle
+      ? `<details class="event-venue-details">
+          <summary aria-label="Full address for ${venue.name}"><span class="event-venue">${venue.name}</span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></summary>
+          <p class="event-address">${venue.address}</p>
+        </details>`
+      : `<p class="event-venue">${venue.name}</p>`;
     return `
-      <article ${event.fireworks ? 'class="reception-event"' : ""}>
-        <h3>${event.name}</h3>
-        <p>${event.date} · ${event.time}</p>
-        <p class="event-venue">${venue.name}</p>
-        <p class="event-address">${venue.address}</p>
-        <a class="event-map-link" href="${venue.mapUrl}" target="_blank" rel="noopener noreferrer">View venue on map <span aria-hidden="true">↗</span></a>
-        ${event.fireworks ? '<button type="button" class="fireworks-button" aria-label="Light the fireworks"><span class="fireworks-icon" aria-hidden="true">✦</span><span>Light the fireworks</span></button>' : ""}
+      <article${event.fireworks ? ' class="reception-event"' : ""}>
+        <div class="event-head">
+          <h3>${event.name}</h3>
+          ${venue.mapUrl ? `<a class="event-map-link" href="${venue.mapUrl}" target="_blank" rel="noopener" aria-label="Directions to ${venue.name}" title="Directions"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5B1A2D" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></a>` : ""}
+        </div>
+        <p class="event-date">${event.date} · ${event.time}</p>
+        ${venueLine}
+        <p class="event-address${showAddressToggle ? " event-address-short" : ""}">${venue.shortAddress || venue.address}</p>
       </article>
     `;
   }).join("");
+eventsList.prepend(timelineLine);
+const eventCards = Array.from(eventsList.querySelectorAll(":scope > article"));
+eventsList.querySelectorAll(".event-venue-details").forEach(details => {
+  details.addEventListener("toggle", () => window.requestAnimationFrame(() => {
+    positionTimeline();
+    window.ScrollTrigger?.refresh();
+  }));
+});
+const timelineDots = eventCards.map(() => {
+  const dot = document.createElement("span");
+  dot.className = "timeline-dot";
+  dot.setAttribute("aria-hidden", "true");
+  eventsList.append(dot);
+  return dot;
+});
 
-const fireworksCanvas = document.createElement("canvas");
-fireworksCanvas.className = "fireworks-canvas";
-fireworksCanvas.setAttribute("aria-hidden", "true");
-document.body.appendChild(fireworksCanvas);
+function positionTimeline() {
+  if (eventCards.length < 2) return;
+  const phone = window.innerWidth <= 700;
+  const dotOffset = phone ? 24 : 28;
+  const dotRadius = phone ? 6 : 8;
+  const firstCenter = eventCards[0].offsetTop + dotOffset;
+  const lastCenter = eventCards[eventCards.length - 1].offsetTop + dotOffset;
+  const length = Math.max(1, lastCenter - firstCenter);
+  timelineLine.style.top = `${firstCenter}px`;
+  timelineLine.style.height = `${length}px`;
+  timelineLine.setAttribute("viewBox", `0 0 2 ${length}`);
+  timelineLine.querySelector("path").setAttribute("d", `M1 0V${length}`);
+  timelineDots.forEach((dot, index) => {
+    dot.style.top = `${eventCards[index].offsetTop + dotOffset - dotRadius}px`;
+  });
+}
+positionTimeline();
+window.addEventListener("resize", () => window.requestAnimationFrame(positionTimeline));
+if (document.fonts) document.fonts.ready.then(() => {
+  positionTimeline();
+  window.ScrollTrigger?.refresh();
+});
 
-const fireworksContext = fireworksCanvas.getContext("2d");
+document.querySelector("#families-list").innerHTML = wedding.families.map(family => `
+  <article class="family-card">
+    <img class="family-photo" src="assets/photo-placeholder.svg" data-photo="${family.photo}" data-srcset="${family.photo} ${family.photoWidth}w, ${family.photoLarge} 1599w" sizes="(max-width: 600px) calc(100vw - 76px), 470px" alt="${family.alt}" width="${family.photoWidth}" height="${family.photoHeight}" loading="lazy">
+    <h3>${family.title}</h3>
+    <p>${family.details}</p>
+  </article>
+`).join("");
+document.querySelectorAll(".family-photo").forEach(image => {
+  image.onerror = () => {
+    image.onerror = null;
+    image.removeAttribute("srcset");
+    image.src = "assets/photo-placeholder.svg";
+  };
+  image.srcset = image.dataset.srcset;
+  image.src = image.dataset.photo;
+});
+
+let fireworksCanvas = null;
+let fireworksContext = null;
 let fireworksParticles = [];
 let fireworksAnimationId = null;
+let fireworksStartTime = null;
+let fireworksPreviousFrame = null;
+const fireworksButton = document.querySelector(".fireworks-button");
+const FIREWORKS_DURATION = 2000;
 
 function resizeFireworksCanvas() {
-  fireworksCanvas.width = window.innerWidth;
-  fireworksCanvas.height = window.innerHeight;
+  if (!fireworksCanvas) return;
+  const ratio = window.devicePixelRatio || 1;
+  fireworksCanvas.width = Math.round(window.innerWidth * ratio);
+  fireworksCanvas.height = Math.round(window.innerHeight * ratio);
+  fireworksContext.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 
 function createFirework() {
-  const colors = ["#d9a928", "#fff1a8", "#8a2630", "#f7f0e3", "#b76e79"];
-  const originX = 40 + Math.random() * (window.innerWidth - 80);
-  const originY = 70 + Math.random() * (window.innerHeight * 0.45);
+  const colors = ["#C9A24E", "#D8BD83", "#5B1A2D"];
+  const bounds = fireworksButton.getBoundingClientRect();
+  const centerX = bounds.left + bounds.width / 2;
+  const spread = Math.min(150, window.innerWidth * .22);
+  const origins = [
+    { x: centerX, y: bounds.top + bounds.height / 2 },
+    { x: centerX - spread, y: Math.max(36, bounds.top - 80) },
+    { x: centerX + spread, y: Math.max(36, bounds.top - 115) }
+  ];
 
-  for (let index = 0; index < 44; index += 1) {
-    const angle = (Math.PI * 2 * index) / 44 + (Math.random() - 0.5) * 0.12;
-    const speed = 3.5 + Math.random() * 6;
+  for (let index = 0; index < 38; index += 1) {
+    const origin = origins[index % origins.length];
+    const angle = (Math.PI * 2 * Math.floor(index / origins.length)) / 13 + (Math.random() - .5) * .2;
+    const speed = 160 + Math.random() * 120;
     fireworksParticles.push({
-      x: originX,
-      y: originY,
+      x: origin.x,
+      y: origin.y,
       vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      alpha: 1,
-      gravity: 0.055,
-      decay: 0.018 + Math.random() * 0.01,
+      vy: Math.sin(angle) * speed - 65,
+      gravity: 230 + Math.random() * 90,
       color: colors[Math.floor(Math.random() * colors.length)],
-      size: 1.5 + Math.random() * 2.2
+      size: 8 + Math.random() * 6,
+      shape: index % 3 ? "confetti" : "petal",
+      rotation: Math.random() * Math.PI * 2,
+      spin: (Math.random() - .5) * 8
     });
   }
 }
 
-function animateFireworks() {
-  fireworksContext.clearRect(0, 0, fireworksCanvas.width, fireworksCanvas.height);
-  fireworksParticles = fireworksParticles.filter(particle => particle.alpha > 0);
+function animateFireworks(timestamp) {
+  const elapsed = timestamp - fireworksStartTime;
+  if (elapsed >= FIREWORKS_DURATION) {
+    fireworksParticles = [];
+    fireworksContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    fireworksCanvas.remove();
+    fireworksCanvas = null;
+    fireworksContext = null;
+    fireworksAnimationId = null;
+    fireworksPreviousFrame = null;
+    return;
+  }
+  const delta = fireworksPreviousFrame === null ? 0 : Math.min((timestamp - fireworksPreviousFrame) / 1000, .05);
+  fireworksPreviousFrame = timestamp;
+  fireworksContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  fireworksContext.globalAlpha = elapsed < FIREWORKS_DURATION * .7
+    ? 1 : (FIREWORKS_DURATION - elapsed) / (FIREWORKS_DURATION * .3);
 
   fireworksParticles.forEach(particle => {
-    particle.vx *= 0.992;
-    particle.vy = particle.vy * 0.992 + particle.gravity;
-    particle.x += particle.vx;
-    particle.y += particle.vy;
-    particle.alpha -= particle.decay;
-
-    fireworksContext.globalAlpha = Math.max(particle.alpha, 0);
+    particle.x += particle.vx * delta;
+    particle.y += particle.vy * delta;
+    particle.vy += particle.gravity * delta;
+    particle.rotation += particle.spin * delta;
+    fireworksContext.save();
+    fireworksContext.translate(particle.x, particle.y);
+    fireworksContext.rotate(particle.rotation);
     fireworksContext.fillStyle = particle.color;
-    fireworksContext.beginPath();
-    fireworksContext.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
-    fireworksContext.fill();
+    if (particle.shape === "confetti") {
+      fireworksContext.fillRect(-particle.size / 2, -particle.size / 3, particle.size, particle.size * .66);
+    } else {
+      fireworksContext.beginPath();
+      fireworksContext.moveTo(0, -particle.size / 2);
+      fireworksContext.quadraticCurveTo(particle.size / 2, 0, 0, particle.size / 2);
+      fireworksContext.quadraticCurveTo(-particle.size / 2, 0, 0, -particle.size / 2);
+      fireworksContext.fill();
+    }
+    fireworksContext.restore();
   });
 
   fireworksContext.globalAlpha = 1;
-  if (fireworksParticles.length > 0) {
-    fireworksAnimationId = window.requestAnimationFrame(animateFireworks);
-  } else {
-    fireworksAnimationId = null;
-  }
+  fireworksAnimationId = window.requestAnimationFrame(animateFireworks);
 }
 
 function lightTheFireworks() {
+  if (reducedMotionPreference.matches) return;
+  if (fireworksAnimationId !== null) {
+    window.cancelAnimationFrame(fireworksAnimationId);
+    fireworksCanvas?.remove();
+    fireworksParticles = [];
+  }
+  fireworksCanvas = document.createElement("canvas");
+  fireworksCanvas.className = "fireworks-canvas";
+  fireworksCanvas.setAttribute("aria-hidden", "true");
+  document.body.appendChild(fireworksCanvas);
+  fireworksContext = fireworksCanvas.getContext("2d");
+  resizeFireworksCanvas();
+  fireworksStartTime = window.performance.now();
+  fireworksPreviousFrame = null;
   createFirework();
-  for (let burst = 1; burst < 7; burst += 1) {
-    window.setTimeout(createFirework, burst * 110);
-  }
-  if (fireworksAnimationId === null) {
-    fireworksAnimationId = window.requestAnimationFrame(animateFireworks);
-  }
+  fireworksAnimationId = window.requestAnimationFrame(animateFireworks);
 }
 
-resizeFireworksCanvas();
 window.addEventListener("resize", resizeFireworksCanvas);
 
-document.querySelectorAll(".fireworks-button").forEach(button => {
-  button.addEventListener("click", lightTheFireworks);
-});
+fireworksButton.addEventListener("click", lightTheFireworks);
+const lastEventCard = eventCards[eventCards.length - 1];
+if (lastEventCard && "IntersectionObserver" in window) {
+  const celebrateWhenButtonVisible = () => {
+    const bounds = fireworksButton.getBoundingClientRect();
+    if (bounds.top < window.innerHeight && bounds.bottom > 0) {
+      window.removeEventListener("scroll", celebrateWhenButtonVisible);
+      lightTheFireworks();
+    }
+  };
+  const celebrationObserver = new IntersectionObserver(entries => {
+    if (entries[0].isIntersecting && window.scrollY > 0) {
+      celebrationObserver.disconnect();
+      window.addEventListener("scroll", celebrateWhenButtonVisible, { passive: true });
+      celebrateWhenButtonVisible();
+    }
+  }, { rootMargin: "0px 0px -40% 0px" });
+  celebrationObserver.observe(lastEventCard);
+}
 
 const petalsCanvas = document.createElement("canvas");
 petalsCanvas.className = "petals-canvas";
@@ -169,26 +312,6 @@ let petalsAnimationId = null;
 let petalsStarted = false;
 let previousPetalsFrame = null;
 
-if ("IntersectionObserver" in window && !reducedMotionPreference.matches) {
-  const eventCards = document.querySelectorAll("#events-list > article");
-
-  eventCards.forEach((card, index) => {
-    card.classList.add("event-reveal");
-    card.style.setProperty("--event-reveal-delay", `${index * 60}ms`);
-  });
-
-  const eventObserver = new IntersectionObserver(entries => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add("is-visible");
-        eventObserver.unobserve(entry.target);
-      }
-    });
-  }, { threshold: 0.12 });
-
-  eventCards.forEach(card => eventObserver.observe(card));
-}
-
 function resizePetalsCanvas() {
   const pixelRatio = window.devicePixelRatio || 1;
   petalsCanvas.width = Math.round(window.innerWidth * pixelRatio);
@@ -197,19 +320,21 @@ function resizePetalsCanvas() {
 }
 
 function createPetalParticles() {
-  const colors = ["#d77b91", "#e7a3ad", "#f0c4c6", "#d9a928"];
-  const count = Math.min(30, Math.max(12, Math.round(window.innerWidth / 42)));
+  const colors = ["#F4C6D3", "#EBA9BC", "#D98FA6", "#C97A93"];
+  const count = window.innerWidth >= 1024 ? 8 : 5;
 
   petalParticles = Array.from({ length: count }, () => ({
-    x: Math.random() * window.innerWidth,
+    baseX: Math.random() * window.innerWidth,
+    x: 0,
     y: Math.random() * window.innerHeight,
-    size: 5 + Math.random() * 7,
-    speed: 28 + Math.random() * 48,
-    drift: 12 + Math.random() * 28,
+    size: 8 + Math.random() * 8,
+    speed: window.innerHeight / (16 + Math.random() * 10),
+    drift: 10 + Math.random() * 20,
     sway: Math.random() * Math.PI * 2,
-    swaySpeed: 0.7 + Math.random() * 1.1,
+    swaySpeed: .2 + Math.random() * .3,
     rotation: Math.random() * Math.PI * 2,
-    rotationSpeed: (Math.random() - 0.5) * 2.4,
+    rotationSpeed: (Math.random() - .5) * .5,
+    opacity: .55 + Math.random() * .35,
     color: colors[Math.floor(Math.random() * colors.length)]
   }));
 }
@@ -218,7 +343,7 @@ function drawPetal(petal) {
   petalsContext.save();
   petalsContext.translate(petal.x, petal.y);
   petalsContext.rotate(petal.rotation);
-  petalsContext.globalAlpha = 0.7;
+  petalsContext.globalAlpha = petal.opacity;
   petalsContext.fillStyle = petal.color;
   petalsContext.beginPath();
   petalsContext.moveTo(0, -petal.size);
@@ -252,12 +377,12 @@ function animatePetals(timestamp) {
   petalParticles.forEach(petal => {
     petal.y += petal.speed * elapsedSeconds;
     petal.sway += petal.swaySpeed * elapsedSeconds;
-    petal.x += Math.sin(petal.sway) * petal.drift * elapsedSeconds;
+    petal.x = petal.baseX + Math.sin(petal.sway) * petal.drift;
     petal.rotation += petal.rotationSpeed * elapsedSeconds;
 
     if (petal.y > window.innerHeight + petal.size) {
       petal.y = -petal.size;
-      petal.x = Math.random() * window.innerWidth;
+      petal.baseX = Math.random() * window.innerWidth;
     }
 
     drawPetal(petal);
@@ -287,7 +412,10 @@ function stopPetals() {
 }
 
 resizePetalsCanvas();
-window.addEventListener("resize", resizePetalsCanvas);
+window.addEventListener("resize", () => {
+  resizePetalsCanvas();
+  if (petalsStarted) createPetalParticles();
+});
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     stopPetals();
@@ -303,9 +431,203 @@ reducedMotionPreference.addEventListener("change", () => {
   }
 });
 
+const music = document.querySelector("#background-music");
+const musicToggle = document.querySelector("#music-toggle");
+let musicContext = null;
+let musicGain = null;
+let musicMode = null;
+let musicMuted = false;
+let musicStarted = false;
+let musicSeeked = false;
+let musicFadingOut = false;
+let musicWasPlaying = false;
+let musicPauseTimer = null;
+let musicFadeFrame = null;
+
+function rampMusic(target, seconds) {
+  if (musicFadeFrame !== null) {
+    window.cancelAnimationFrame(musicFadeFrame);
+    musicFadeFrame = null;
+  }
+  if (musicMode === "web-audio") {
+    const gain = musicGain.gain;
+    const now = musicContext.currentTime;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(target, now + seconds);
+  } else if (musicMode === "volume") {
+    const initial = music.volume;
+    if (seconds === 0) { music.volume = target; return; }
+    const startedAt = window.performance.now();
+    const step = now => {
+      const progress = Math.min(1, (now - startedAt) / (seconds * 1000));
+      music.volume = initial + (target - initial) * progress;
+      if (progress < 1) musicFadeFrame = window.requestAnimationFrame(step);
+      else musicFadeFrame = null;
+    };
+    musicFadeFrame = window.requestAnimationFrame(step);
+  } else {
+    music.muted = target === 0;
+  }
+}
+
+function setMusicBlocked() {
+  musicMuted = true;
+  musicToggle.classList.add("is-muted");
+  musicToggle.setAttribute("aria-label", "Play music");
+}
+
+function playMusic() {
+  try {
+    const attempt = music.play();
+    if (attempt && typeof attempt.catch === "function") attempt.catch(setMusicBlocked);
+  } catch {
+    setMusicBlocked();
+  }
+}
+
+function setupMusicOutput() {
+  let volumeWorks = false;
+  try {
+    const original = music.volume;
+    music.volume = .5;
+    volumeWorks = Math.abs(music.volume - .5) < .01;
+    music.volume = volumeWorks ? 0 : original;
+  } catch { /* iOS may not allow changing media volume. */ }
+  if (volumeWorks) { musicMode = "volume"; return; }
+
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if ((window.location.protocol === "http:" || window.location.protocol === "https:") && AudioContextConstructor) {
+    try {
+      musicContext = new AudioContextConstructor();
+      musicGain = musicContext.createGain();
+      musicGain.gain.setValueAtTime(0, musicContext.currentTime);
+      musicContext.createMediaElementSource(music).connect(musicGain).connect(musicContext.destination);
+      musicContext.resume();
+      musicMode = "web-audio";
+      return;
+    } catch { /* Keep native playback if Web Audio setup fails. */ }
+  }
+  musicMode = "native";
+}
+
+function seekAndFadeMusic() {
+  if (!musicStarted || musicSeeked || !Number.isFinite(music.duration) || music.duration <= 0) return;
+  const startAt = MUSIC_TEST_MODE ? Math.max(0, music.duration - 12) : MUSIC_START_SECONDS;
+  try {
+    music.currentTime = Math.min(startAt, Math.max(0, music.duration - 1));
+    musicSeeked = true;
+  } catch { return; }
+  if (!musicMuted) rampMusic(MUSIC_VOLUME, FADE_IN_SECONDS);
+}
+
+music.addEventListener("loadedmetadata", seekAndFadeMusic);
+music.addEventListener("canplay", seekAndFadeMusic);
+music.addEventListener("playing", () => {
+  if (music.currentTime < .5 && musicSeeked && music.duration > MUSIC_START_SECONDS + 1) {
+    musicSeeked = false;
+    seekAndFadeMusic();
+  }
+});
+music.addEventListener("error", setMusicBlocked);
+music.addEventListener("timeupdate", () => {
+  if (!musicStarted || !Number.isFinite(music.duration)) return;
+  const remaining = music.duration - music.currentTime;
+  if (remaining <= FADE_OUT_SECONDS && !musicFadingOut) {
+    musicFadingOut = true;
+    rampMusic(0, Math.max(.1, remaining));
+  }
+  if (remaining <= .15) {
+    music.currentTime = MUSIC_START_SECONDS;
+    musicFadingOut = false;
+    if (!musicMuted) {
+      rampMusic(0, 0);
+      rampMusic(MUSIC_VOLUME, FADE_IN_SECONDS);
+    }
+  }
+});
+music.addEventListener("ended", () => {
+  music.currentTime = MUSIC_START_SECONDS;
+  musicFadingOut = false;
+  if (!musicMuted) {
+    rampMusic(0, 0);
+    rampMusic(MUSIC_VOLUME, FADE_IN_SECONDS);
+    playMusic();
+  }
+});
+
+function startMusicOnGesture() {
+  if (musicStarted) return;
+  musicStarted = true;
+  setupMusicOutput();
+  playMusic();
+  seekAndFadeMusic();
+}
+
+musicToggle.addEventListener("click", () => {
+  window.clearTimeout(musicPauseTimer);
+  musicMuted = !musicMuted;
+  musicToggle.classList.toggle("is-muted", musicMuted);
+  musicToggle.setAttribute("aria-label", musicMuted ? "Play music" : "Mute music");
+  if (musicMuted) {
+    rampMusic(0, .4);
+    musicPauseTimer = window.setTimeout(() => { if (musicMuted) music.pause(); }, 400);
+  } else {
+    musicContext?.resume();
+    playMusic();
+    seekAndFadeMusic();
+    if (musicFadingOut && Number.isFinite(music.duration)) {
+      rampMusic(0, Math.max(.1, music.duration - music.currentTime));
+    } else {
+      rampMusic(MUSIC_VOLUME, musicSeeked ? .4 : FADE_IN_SECONDS);
+    }
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    musicWasPlaying = !music.paused && !musicMuted;
+    music.pause();
+  } else if (musicWasPlaying) {
+    musicContext?.resume();
+    playMusic();
+    if (!musicFadingOut) rampMusic(MUSIC_VOLUME, .4);
+    musicWasPlaying = false;
+  }
+});
+
 const openButton = document.querySelector("#open-button");
+const skipButton = document.querySelector("#skip-button");
 const cover = document.querySelector("#cover");
 const invitation = document.querySelector("#invitation");
+const coverFlapEdge = cover.querySelector(".cover-flap-edge");
+const coverFrame = cover.querySelector(".cover-frame");
+const flapPolygon = "polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%)";
+const flapSupported = Boolean(window.CSS?.supports?.("clip-path", flapPolygon) || window.CSS?.supports?.("-webkit-clip-path", flapPolygon));
+if (!flapSupported) cover.classList.add("no-flap");
+
+function positionCoverFlapEdge() {
+  if (cover.hidden) return;
+  const { width, height } = cover.getBoundingClientRect();
+  const computed = window.getComputedStyle(cover);
+  const tip = height * parseFloat(computed.getPropertyValue("--T")) / 100;
+  const drop = width * parseFloat(computed.getPropertyValue("--drop")) / 100;
+  coverFlapEdge.setAttribute("viewBox", `0 0 ${width} ${tip}`);
+  coverFlapEdge.querySelector("polyline").setAttribute("points", `0,${tip - drop} ${width / 2},${tip} ${width},${tip - drop}`);
+  coverFrame.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  [[".cover-frame-outer", "--frame-outer"], [".cover-frame-inner", "--frame-inner"]].forEach(([selector, variable]) => {
+    const inset = parseFloat(computed.getPropertyValue(variable));
+    const edgeY = tip - drop + 2 * drop * inset / width;
+    const path = flapSupported
+      ? `M${inset} ${edgeY - 6}V${inset}H${width - inset}V${edgeY - 6}M${width - inset} ${edgeY + 6}V${height - inset}H${inset}V${edgeY + 6}`
+      : `M${inset} ${height - inset}V${inset}H${width - inset}V${height - inset}Z`;
+    coverFrame.querySelector(selector).setAttribute("d", path);
+  });
+}
+
+positionCoverFlapEdge();
+window.addEventListener("resize", positionCoverFlapEdge);
+window.addEventListener("orientationchange", positionCoverFlapEdge);
 
 document.querySelectorAll(".language-option").forEach(button => {
   button.addEventListener("click", () => {
@@ -314,15 +636,413 @@ document.querySelectorAll(".language-option").forEach(button => {
   });
 });
 
-openButton.addEventListener("click", () => {
-  const backgroundMusic = document.querySelector("#background-music");
-  backgroundMusic.play().catch(error => {
-    console.error("Background music could not be played.", error);
-  });
+let opening = false;
+let openingTimers = [];
+let initializeScrollEffects = () => {};
+
+function finishOpening() {
+  if (cover.hidden) return;
+  openingTimers.forEach(timer => window.clearTimeout(timer));
+  openingTimers = [];
   cover.hidden = true;
-  invitation.hidden = false;
+  cover.setAttribute("aria-hidden", "true");
+  invitation.classList.remove("is-revealing", "hero-visible", "is-simple-reveal");
+  if (musicStarted) musicToggle.hidden = false;
+  invitation.inert = false;
+  document.documentElement.style.overflowY = "";
   petalsStarted = true;
   startPetals();
-  invitation.scrollIntoView({ behavior: "smooth" });
+  ensureVine();
+  positionTimeline();
+  initializeScrollEffects();
+  document.querySelector("#couple-names").focus({ preventScroll: true });
+}
+
+function openInvitation(skipAnimation = false) {
+  startMusicOnGesture();
+  if (opening) {
+    if (skipAnimation) finishOpening();
+    return;
+  }
+  opening = true;
+  window.scrollTo(0, 0);
+  if (!skipAnimation) invitation.classList.add("is-revealing");
+  invitation.hidden = false;
+  invitation.inert = false;
+  document.documentElement.style.overflowY = "clip";
+  if (skipAnimation) {
+    finishOpening();
+  } else if (reducedMotionPreference.matches || !flapSupported) {
+    invitation.classList.add("is-simple-reveal");
+    void invitation.offsetWidth;
+    invitation.classList.add("hero-visible");
+    cover.classList.add("is-simple-opening");
+    openingTimers.push(window.setTimeout(finishOpening, 420));
+  } else {
+    cover.classList.add("is-opening");
+    openingTimers.push(window.setTimeout(() => invitation.classList.add("hero-visible"), 950));
+    openingTimers.push(window.setTimeout(() => {
+      cover.classList.add("is-away");
+    }, 1150));
+    openingTimers.push(window.setTimeout(() => cover.classList.add("flap-settled"), 1850));
+    openingTimers.push(window.setTimeout(finishOpening, 2800));
+  }
+}
+
+openButton.addEventListener("click", () => openInvitation());
+skipButton.addEventListener("click", () => openInvitation(true));
+
+const ivoryZone = document.querySelector(".ivory-zone");
+const vineSvg = ivoryZone.querySelector(".vine");
+const countdownSection = ivoryZone.querySelector("#counting-down");
+const countdownHeading = countdownSection.querySelector("h2");
+ivoryZone.insertBefore(petalsCanvas, vineSvg);
+const svgNamespace = "http://www.w3.org/2000/svg";
+let vineReady = false;
+let vineGeometry = null;
+let vineResizeObserver = null;
+let vineRebuildTimer = null;
+let vineFrame = null;
+let vinePendingProgress = 1;
+let vineHeadIndex = 0;
+
+function seededRandom(seed) {
+  let value = seed >>> 0;
+  return () => {
+    value += 0x6D2B79F5;
+    let result = value;
+    result = Math.imul(result ^ result >>> 15, result | 1);
+    result ^= result + Math.imul(result ^ result >>> 7, result | 61);
+    return ((result ^ result >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function overlaps(a, b) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function getVineKeepouts(zoneRect) {
+  return Array.from(ivoryZone.querySelectorAll("h1, h2, h3, h4, p, label, button, a, strong, span, figcaption, small, time"))
+    .filter(element => element.textContent.trim() && !element.closest("article, .couple-photo, .couple-portrait"))
+    .map(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const rect = element.matches("button, a") ? element.getBoundingClientRect() : range.getBoundingClientRect();
+      let shiftX = 0;
+      let shiftY = 0;
+      if (window.DOMMatrixReadOnly && window.getComputedStyle) {
+        for (let ancestor = element; ancestor && ancestor !== ivoryZone; ancestor = ancestor.parentElement) {
+          const transform = window.getComputedStyle(ancestor).transform;
+          if (transform === "none") continue;
+          const matrix = new window.DOMMatrixReadOnly(transform);
+          shiftX += matrix.m41;
+          shiftY += matrix.m42;
+        }
+      }
+      return {
+        left: rect.left - zoneRect.left - shiftX - 14,
+        right: rect.right - zoneRect.left - shiftX + 14,
+        top: rect.top - zoneRect.top - shiftY - 14,
+        bottom: rect.bottom - zoneRect.top - shiftY + 14
+      };
+    })
+    .filter(rect => rect.right > rect.left && rect.bottom > rect.top);
+}
+
+function vinePointAtLength(lookup, length) {
+  let low = 0;
+  let high = lookup.length - 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (lookup[middle].length < length) low = middle + 1;
+    else high = middle;
+  }
+  const after = lookup[low];
+  const before = lookup[Math.max(0, low - 1)];
+  const span = Math.max(.001, after.length - before.length);
+  const fraction = Math.max(0, Math.min(1, (length - before.length) / span));
+  return { x: before.x + (after.x - before.x) * fraction, y: before.y + (after.y - before.y) * fraction };
+}
+
+function vineLengthAtY(y, geometry = vineGeometry) {
+  const lookup = geometry.lookup;
+  if (y <= lookup[0].y) return 0;
+  if (y >= lookup[lookup.length - 1].y) return geometry.length;
+  let low = 0;
+  let high = lookup.length - 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (lookup[middle].y < y) low = middle + 1;
+    else high = middle;
+  }
+  const after = lookup[low];
+  const before = lookup[Math.max(0, low - 1)];
+  const fraction = (y - before.y) / Math.max(.001, after.y - before.y);
+  return before.length + (after.length - before.length) * Math.max(0, Math.min(1, fraction));
+}
+
+function setVineLeaf(node, growth) {
+  const scale = .3 + .7 * growth;
+  node.leaf.setAttribute("transform", `translate(${node.x} ${node.y}) rotate(${node.angle}) scale(${node.scale * scale})`);
+  node.leaf.style.opacity = String(.3 * growth);
+  if (node.tendril) {
+    node.tendril.setAttribute("transform", `translate(${node.x} ${node.y}) rotate(${node.tendrilAngle}) scale(${node.scale * .9 * scale})`);
+    node.tendril.style.opacity = String(.42 * growth);
+  }
+}
+
+function applyVineProgress(progress) {
+  if (!vineGeometry) return;
+  const amount = Math.max(0, Math.min(1, progress));
+  vineGeometry.progress = amount;
+  vineGeometry.stem.style.strokeDashoffset = String(1 - amount);
+  const nodes = vineGeometry.nodes;
+  const ramp = Math.min(.012, 24 / vineGeometry.length);
+  let nextHead = vineHeadIndex;
+  while (nextHead < nodes.length && nodes[nextHead].at <= amount + ramp) nextHead += 1;
+  while (nextHead > 0 && nodes[nextHead - 1].at > amount + ramp) nextHead -= 1;
+  const first = Math.max(0, Math.min(vineHeadIndex, nextHead) - 2);
+  const last = Math.min(nodes.length, Math.max(vineHeadIndex, nextHead) + 2);
+  for (let index = first; index < last; index += 1) {
+    const growth = Math.max(0, Math.min(1, (amount - nodes[index].at) / ramp));
+    setVineLeaf(nodes[index], growth);
+  }
+  vineHeadIndex = nextHead;
+}
+
+function queueVineProgress(progress) {
+  vinePendingProgress = progress;
+  if (vineFrame !== null) return;
+  vineFrame = window.requestAnimationFrame(() => {
+    vineFrame = null;
+    applyVineProgress(vinePendingProgress);
+  });
+}
+
+function updateVineFromScroll() {
+  if (!vineGeometry) return;
+  const viewportHeight = window.innerHeight;
+  const normalTip = viewportHeight * .35;
+  const endOnScreen = vineGeometry.top + vineGeometry.endY - window.scrollY;
+  const catchUp = Math.max(0, Math.min(1, (viewportHeight * 1.5 - endOnScreen) / (viewportHeight * .85)));
+  const easedCatchUp = catchUp * catchUp * (3 - 2 * catchUp);
+  const tipY = window.scrollY + normalTip + (endOnScreen - normalTip) * easedCatchUp - vineGeometry.top;
+  queueVineProgress(vineLengthAtY(tipY) / vineGeometry.length);
+}
+
+function rebuildVine() {
+  const zoneRect = ivoryZone.getBoundingClientRect();
+  const width = zoneRect.width;
+  const height = zoneRect.height;
+  if (!width || !height) return;
+  if (vineFrame !== null) window.cancelAnimationFrame(vineFrame);
+  vineFrame = null;
+  // Keep leaves clear of text; the countdown gets one deliberate stem gap below.
+  const keepouts = getVineKeepouts(zoneRect);
+  const gapTop = countdownSection.offsetTop + countdownHeading.offsetTop - 12;
+  const gapBottom = countdownSection.offsetTop + countdownElement.offsetTop + countdownElement.offsetHeight + 4;
+  const mobile = width <= 600;
+  const stepY = mobile ? 330 : 380;
+  // An even number of full sweeps lets the vine finish naturally on the left.
+  const endY = Math.max(1, height - 20);
+  const fewerSweeps = Math.max(2, 2 * Math.floor(endY / (2 * stepY)));
+  const moreSweeps = fewerSweeps + 2;
+  const sweepCount = Math.abs(endY / fewerSweeps - stepY) <= Math.abs(endY / moreSweeps - stepY)
+    ? fewerSweeps : moreSweeps;
+  const sweepHeight = endY / sweepCount;
+  const waypoints = Array.from({ length: sweepCount + 1 }, (_, index) => ({
+    x: width * (index % 2 ? .93 : .07), y: index * sweepHeight
+  }));
+  let path = `M${waypoints[0].x.toFixed(2)} 0`;
+  let totalLength = 0;
+  const lookup = [{ x: waypoints[0].x, y: 0, length: 0 }];
+  let previous = waypoints[0];
+  for (let index = 0; index < waypoints.length - 1; index += 1) {
+    const p0 = waypoints[Math.max(0, index - 1)];
+    const p1 = waypoints[index];
+    const p2 = waypoints[index + 1];
+    const p3 = waypoints[Math.min(waypoints.length - 1, index + 2)];
+    const rise = p2.y - p1.y;
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + rise * .28 };
+    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - rise * .28 };
+    path += `C${c1.x.toFixed(2)} ${c1.y.toFixed(2)} ${c2.x.toFixed(2)} ${c2.y.toFixed(2)} ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+    const steps = Math.max(1, Math.ceil(Math.hypot(p2.x - p1.x, rise) / 10));
+    for (let sample = 1; sample <= steps; sample += 1) {
+      const t = sample / steps;
+      const inverse = 1 - t;
+      const point = {
+        x: inverse ** 3 * p1.x + 3 * inverse ** 2 * t * c1.x + 3 * inverse * t ** 2 * c2.x + t ** 3 * p2.x,
+        y: inverse ** 3 * p1.y + 3 * inverse ** 2 * t * c1.y + 3 * inverse * t ** 2 * c2.y + t ** 3 * p2.y
+      };
+      totalLength += Math.hypot(point.x - previous.x, point.y - previous.y);
+      lookup.push({ ...point, length: totalLength });
+      previous = point;
+    }
+  }
+  vineSvg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  vineSvg.setAttribute("preserveAspectRatio", "none");
+  const defs = document.createElementNS(svgNamespace, "defs");
+  const gradient = document.createElementNS(svgNamespace, "linearGradient");
+  gradient.setAttribute("id", "vine-countdown-gap");
+  gradient.setAttribute("gradientUnits", "userSpaceOnUse");
+  gradient.setAttribute("x1", "0");
+  gradient.setAttribute("y1", "0");
+  gradient.setAttribute("x2", "0");
+  gradient.setAttribute("y2", String(height));
+  [[0, "white"], [gapTop - 18, "white"], [gapTop, "black"], [gapBottom, "black"], [gapBottom + 18, "white"], [height, "white"]].forEach(([y, color]) => {
+    const stop = document.createElementNS(svgNamespace, "stop");
+    stop.setAttribute("offset", `${Math.max(0, Math.min(100, y / height * 100))}%`);
+    stop.setAttribute("stop-color", color);
+    gradient.append(stop);
+  });
+  const mask = document.createElementNS(svgNamespace, "mask");
+  mask.setAttribute("id", "vine-countdown-mask");
+  mask.setAttribute("mask-type", "luminance");
+  mask.setAttribute("maskUnits", "userSpaceOnUse");
+  mask.setAttribute("x", "0");
+  mask.setAttribute("y", "0");
+  mask.setAttribute("width", String(width));
+  mask.setAttribute("height", String(height));
+  const visible = document.createElementNS(svgNamespace, "rect");
+  visible.setAttribute("width", String(width));
+  visible.setAttribute("height", String(height));
+  visible.setAttribute("fill", "url(#vine-countdown-gap)");
+  mask.append(visible);
+  defs.append(gradient, mask);
+  const vineGroup = document.createElementNS(svgNamespace, "g");
+  vineGroup.setAttribute("mask", "url(#vine-countdown-mask)");
+  const stem = document.createElementNS(svgNamespace, "path");
+  stem.setAttribute("class", "vine-stem");
+  stem.setAttribute("d", path);
+  stem.setAttribute("pathLength", "1");
+  const animated = Boolean(window.gsap && window.ScrollTrigger && !reducedMotionPreference.matches);
+  stem.style.strokeDashoffset = animated ? "1" : "0";
+  const parts = [stem];
+  const nodes = [];
+  const random = seededRandom(1187);
+  const leafSpacing = Math.max(41, totalLength / 185);
+  for (let length = 24, index = 0; length < totalLength - 24; length += leafSpacing, index += 1) {
+    const point = vinePointAtLength(lookup, length);
+    if (point.y > endY - 120 || (point.y > gapTop - 24 && point.y < gapBottom + 24)) continue;
+    const previousPoint = vinePointAtLength(lookup, Math.max(0, length - 5));
+    const nextPoint = vinePointAtLength(lookup, Math.min(totalLength, length + 5));
+    const tangent = Math.atan2(nextPoint.y - previousPoint.y, nextPoint.x - previousPoint.x) * 180 / Math.PI;
+    const scale = mobile ? 1 + random() * .55 : 1.3 + random() * .7;
+    const radius = 25 * scale + 8;
+    const bounds = { left: point.x - radius, right: point.x + radius, top: point.y - radius, bottom: point.y + radius };
+    if (keepouts.some(rect => overlaps(bounds, rect))) continue;
+    const hasTendril = index % 3 === 0;
+    if (parts.length + 1 + (hasTendril ? 1 : 0) > 246) break;
+    const angle = tangent + (index % 2 ? 1 : -1) * (50 + random() * 16);
+    const leaf = document.createElementNS(svgNamespace, "path");
+    leaf.setAttribute("class", "vine-leaf");
+    leaf.setAttribute("d", "M0 0C5-8 16-9 24 0C16 9 5 8 0 0Z");
+    parts.push(leaf);
+    let tendril = null;
+    if (hasTendril) {
+      tendril = document.createElementNS(svgNamespace, "path");
+      tendril.setAttribute("class", "vine-tendril");
+      tendril.setAttribute("d", "M0 0q10-16 20-5q5 10-5 11");
+      parts.push(tendril);
+    }
+    const node = { x: point.x, y: point.y, angle, tendrilAngle: tangent - (index % 2 ? 1 : -1) * 70, scale, at: length / totalLength, leaf, tendril };
+    setVineLeaf(node, 0);
+    nodes.push(node);
+  }
+  // Two small leaves finish the visible lower-left tip.
+  [48, 24].forEach((offset, index) => {
+    const length = vineLengthAtY(endY - offset, { lookup, length: totalLength });
+    const point = vinePointAtLength(lookup, length);
+    const before = vinePointAtLength(lookup, Math.max(0, length - 5));
+    const after = vinePointAtLength(lookup, Math.min(totalLength, length + 5));
+    const tangent = Math.atan2(after.y - before.y, after.x - before.x) * 180 / Math.PI;
+    const leaf = document.createElementNS(svgNamespace, "path");
+    leaf.setAttribute("class", "vine-leaf");
+    leaf.setAttribute("d", "M0 0C5-8 16-9 24 0C16 9 5 8 0 0Z");
+    const node = { x: point.x, y: point.y, angle: tangent + (index ? -56 : 56), scale: mobile ? 1.1 : 1.4, at: length / totalLength, leaf, tendril: null };
+    setVineLeaf(node, 0);
+    parts.push(leaf);
+    nodes.push(node);
+  });
+  nodes.sort((a, b) => a.at - b.at);
+  vineGroup.append(...parts);
+  vineSvg.replaceChildren(defs, vineGroup);
+  vineHeadIndex = 0;
+  vineGeometry = { top: zoneRect.top + window.scrollY, endY, length: totalLength, lookup, nodes, stem, progress: 0, keepouts };
+  if (animated) updateVineFromScroll();
+  else applyVineProgress(1);
+  window.ScrollTrigger?.refresh();
+}
+
+function scheduleVineRebuild() {
+  window.clearTimeout(vineRebuildTimer);
+  vineRebuildTimer = window.setTimeout(rebuildVine, 200);
+}
+
+function ensureVine() {
+  if (vineReady) return;
+  vineReady = true;
+  rebuildVine();
+  if (document.fonts) document.fonts.ready.then(scheduleVineRebuild);
+  window.addEventListener("resize", scheduleVineRebuild);
+  if (window.ResizeObserver) {
+    vineResizeObserver = new ResizeObserver(scheduleVineRebuild);
+    vineResizeObserver.observe(ivoryZone);
+  }
+  reducedMotionPreference.addEventListener("change", () => {
+    if (reducedMotionPreference.matches || !window.gsap || !window.ScrollTrigger) applyVineProgress(1);
+    else updateVineFromScroll();
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  if (!window.gsap || !window.ScrollTrigger) return;
+  window.gsap.registerPlugin(window.ScrollTrigger);
+  const media = window.gsap.matchMedia();
+  let started = false;
+  initializeScrollEffects = () => {
+    if (started) return;
+    started = true;
+    media.add("(prefers-reduced-motion: no-preference)", () => {
+      const revealSelector = [
+        "#couple > .eyebrow", "#couple > h2", "#couple > .couple-photo", "#couple .couple-grid > article",
+        "#events > .eyebrow", "#events > h2", "#events > .section-intro", "#events-list > article", "#events > .fireworks-button",
+        "#families > .eyebrow", "#families > h2", "#families-list > article",
+        "#counting-down > .eyebrow", "#counting-down > h2", "#counting-down > .countdown",
+        ".footer > *"
+      ].join(", ");
+      document.querySelectorAll(revealSelector).forEach(element => {
+        const eventIndex = eventCards.indexOf(element);
+        const from = { opacity: 0, y: 40 };
+        if (eventIndex !== -1) from.x = eventIndex % 2 ? 40 : -40;
+        window.gsap.fromTo(element, from, {
+          opacity: 1, x: 0, y: 0, duration: 1, ease: "none",
+          scrollTrigger: eventIndex !== -1
+            ? { trigger: element, start: "top 90%", once: true }
+            : { trigger: element, start: "clamp(top 100%)", end: "clamp(top 50%)", scrub: .5 }
+        });
+      });
+
+      window.ScrollTrigger.create({
+        trigger: ivoryZone,
+        start: "top bottom",
+        end: "bottom top",
+        scrub: .6,
+        onUpdate: updateVineFromScroll
+      });
+      updateVineFromScroll();
+
+      const timelinePath = timelineLine.querySelector("path");
+      timelinePath.style.strokeDashoffset = "1";
+      window.gsap.to(timelinePath, {
+        strokeDashoffset: 0,
+        ease: "none",
+        scrollTrigger: { trigger: eventsList, start: "top 85%", end: "bottom 40%", scrub: true }
+      });
+
+    });
+    window.requestAnimationFrame(() => window.ScrollTrigger.refresh());
+  };
+  if (!invitation.hidden) initializeScrollEffects();
 });
 
