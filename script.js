@@ -1,5 +1,5 @@
-const MUSIC_START_SECONDS = 5.5;
-const MUSIC_VOLUME = 0.36;
+const MUSIC_START_SECONDS = 6;
+const MUSIC_VOLUME = 0.252;
 const FADE_IN_SECONDS = 3;
 const FADE_OUT_SECONDS = 4;
 const MUSIC_TEST_MODE = new URLSearchParams(window.location.search).get("musictest") === "1";
