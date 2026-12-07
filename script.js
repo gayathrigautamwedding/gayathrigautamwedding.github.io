@@ -311,24 +311,34 @@ let petalParticles = [];
 let petalsAnimationId = null;
 let petalsStarted = false;
 let previousPetalsFrame = null;
+let petalsWidth = 0;
+let petalsHeight = 0;
 
 function resizePetalsCanvas() {
-  const pixelRatio = window.devicePixelRatio || 1;
-  petalsCanvas.width = Math.round(window.innerWidth * pixelRatio);
-  petalsCanvas.height = Math.round(window.innerHeight * pixelRatio);
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, window.innerWidth <= 600 ? 1.5 : 2);
+  const cssWidth = petalsCanvas.clientWidth;
+  const cssHeight = petalsCanvas.clientHeight;
+  if (!cssWidth || !cssHeight) return;
+  petalsWidth = cssWidth;
+  petalsHeight = cssHeight;
+  const width = Math.round(cssWidth * pixelRatio);
+  const height = Math.round(cssHeight * pixelRatio);
+  if (petalsCanvas.width === width && petalsCanvas.height === height) return;
+  petalsCanvas.width = width;
+  petalsCanvas.height = height;
   petalsContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 }
 
 function createPetalParticles() {
   const colors = ["#F4C6D3", "#EBA9BC", "#D98FA6", "#C97A93"];
-  const count = window.innerWidth >= 1024 ? 8 : 5;
+  const count = petalsWidth >= 1024 ? 8 : 5;
 
   petalParticles = Array.from({ length: count }, () => ({
-    baseX: Math.random() * window.innerWidth,
+    baseX: Math.random() * petalsWidth,
     x: 0,
-    y: Math.random() * window.innerHeight,
+    y: Math.random() * petalsHeight,
     size: 8 + Math.random() * 8,
-    speed: window.innerHeight / (16 + Math.random() * 10),
+    speed: petalsHeight / (16 + Math.random() * 10),
     drift: 10 + Math.random() * 20,
     sway: Math.random() * Math.PI * 2,
     swaySpeed: .2 + Math.random() * .3,
@@ -368,11 +378,16 @@ function animatePetals(timestamp) {
     return;
   }
 
+  if (previousPetalsFrame !== null && timestamp - previousPetalsFrame < 30) {
+    petalsAnimationId = window.requestAnimationFrame(animatePetals);
+    return;
+  }
+
   const elapsedSeconds = previousPetalsFrame === null
     ? 0
     : Math.min((timestamp - previousPetalsFrame) / 1000, 0.05);
   previousPetalsFrame = timestamp;
-  petalsContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  petalsContext.clearRect(0, 0, petalsWidth, petalsHeight);
 
   petalParticles.forEach(petal => {
     petal.y += petal.speed * elapsedSeconds;
@@ -380,9 +395,9 @@ function animatePetals(timestamp) {
     petal.x = petal.baseX + Math.sin(petal.sway) * petal.drift;
     petal.rotation += petal.rotationSpeed * elapsedSeconds;
 
-    if (petal.y > window.innerHeight + petal.size) {
+    if (petal.y > petalsHeight + petal.size) {
       petal.y = -petal.size;
-      petal.baseX = Math.random() * window.innerWidth;
+      petal.baseX = Math.random() * petalsWidth;
     }
 
     drawPetal(petal);
@@ -408,13 +423,15 @@ function stopPetals() {
     petalsAnimationId = null;
   }
   previousPetalsFrame = null;
-  petalsContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  petalsContext.clearRect(0, 0, petalsWidth, petalsHeight);
 }
 
 resizePetalsCanvas();
+let previousPetalsWidth = petalsWidth;
 window.addEventListener("resize", () => {
   resizePetalsCanvas();
-  if (petalsStarted) createPetalParticles();
+  if (petalsStarted && petalsWidth !== previousPetalsWidth) createPetalParticles();
+  previousPetalsWidth = petalsWidth;
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
@@ -460,7 +477,7 @@ function rampMusic(target, seconds) {
     if (seconds === 0) { music.volume = target; return; }
     const startedAt = window.performance.now();
     const step = now => {
-      const progress = Math.min(1, (now - startedAt) / (seconds * 1000));
+      const progress = Math.max(0, Math.min(1, (now - startedAt) / (seconds * 1000)));
       music.volume = initial + (target - initial) * progress;
       if (progress < 1) musicFadeFrame = window.requestAnimationFrame(step);
       else musicFadeFrame = null;
@@ -651,6 +668,7 @@ function finishOpening() {
   invitation.inert = false;
   document.documentElement.style.overflowY = "";
   petalsStarted = true;
+  resizePetalsCanvas();
   startPetals();
   ensureVine();
   positionTimeline();
@@ -702,6 +720,7 @@ let vineReady = false;
 let vineGeometry = null;
 let vineResizeObserver = null;
 let vineRebuildTimer = null;
+let vineRebuildForced = false;
 let vineFrame = null;
 let vinePendingProgress = 1;
 let vineHeadIndex = 0;
@@ -830,11 +849,17 @@ function updateVineFromScroll() {
   queueVineProgress(vineLengthAtY(tipY) / vineGeometry.length);
 }
 
-function rebuildVine() {
+function rebuildVine(force = false) {
   const zoneRect = ivoryZone.getBoundingClientRect();
   const width = zoneRect.width;
   const height = zoneRect.height;
   if (!width || !height) return;
+  const top = zoneRect.top + window.scrollY;
+  if (!force && vineGeometry && Math.abs(vineGeometry.width - width) < .5 &&
+      Math.abs(vineGeometry.height - height) < .5 && Math.abs(vineGeometry.top - top) < .5) {
+    updateVineFromScroll();
+    return;
+  }
   if (vineFrame !== null) window.cancelAnimationFrame(vineFrame);
   vineFrame = null;
   // Keep leaves clear of text; the countdown gets one deliberate stem gap below.
@@ -968,25 +993,30 @@ function rebuildVine() {
   vineGroup.append(...parts);
   vineSvg.replaceChildren(defs, vineGroup);
   vineHeadIndex = 0;
-  vineGeometry = { top: zoneRect.top + window.scrollY, endY, length: totalLength, lookup, nodes, stem, progress: 0, keepouts };
+  vineGeometry = { top, width, height, endY, length: totalLength, lookup, nodes, stem, progress: 0, keepouts };
   if (animated) updateVineFromScroll();
   else applyVineProgress(1);
   window.ScrollTrigger?.refresh();
 }
 
-function scheduleVineRebuild() {
+function scheduleVineRebuild(force = false) {
+  vineRebuildForced ||= force;
   window.clearTimeout(vineRebuildTimer);
-  vineRebuildTimer = window.setTimeout(rebuildVine, 200);
+  vineRebuildTimer = window.setTimeout(() => {
+    const shouldForce = vineRebuildForced;
+    vineRebuildForced = false;
+    rebuildVine(shouldForce);
+  }, 200);
 }
 
 function ensureVine() {
   if (vineReady) return;
   vineReady = true;
   rebuildVine();
-  if (document.fonts) document.fonts.ready.then(scheduleVineRebuild);
-  window.addEventListener("resize", scheduleVineRebuild);
+  if (document.fonts) document.fonts.ready.then(() => scheduleVineRebuild(true));
+  window.addEventListener("resize", () => scheduleVineRebuild());
   if (window.ResizeObserver) {
-    vineResizeObserver = new ResizeObserver(scheduleVineRebuild);
+    vineResizeObserver = new ResizeObserver(() => scheduleVineRebuild());
     vineResizeObserver.observe(ivoryZone);
   }
   reducedMotionPreference.addEventListener("change", () => {
@@ -1004,6 +1034,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (started) return;
     started = true;
     media.add("(prefers-reduced-motion: no-preference)", () => {
+      const lightScroll = window.matchMedia("(hover: none) and (pointer: coarse)").matches || window.innerWidth <= 700;
       const revealSelector = [
         "#couple > .eyebrow", "#couple > h2", "#couple > .couple-photo", "#couple .couple-grid > article",
         "#events > .eyebrow", "#events > h2", "#events > .section-intro", "#events-list > article", "#events > .fireworks-button",
@@ -1013,11 +1044,11 @@ document.addEventListener("DOMContentLoaded", () => {
       ].join(", ");
       document.querySelectorAll(revealSelector).forEach(element => {
         const eventIndex = eventCards.indexOf(element);
-        const from = { opacity: 0, y: 40 };
-        if (eventIndex !== -1) from.x = eventIndex % 2 ? 40 : -40;
+        const from = { opacity: 0, y: lightScroll ? 20 : 40 };
+        if (eventIndex !== -1) from.x = eventIndex % 2 ? (lightScroll ? 20 : 40) : (lightScroll ? -20 : -40);
         window.gsap.fromTo(element, from, {
-          opacity: 1, x: 0, y: 0, duration: 1, ease: "none",
-          scrollTrigger: eventIndex !== -1
+          opacity: 1, x: 0, y: 0, duration: lightScroll ? .6 : 1, ease: "none",
+          scrollTrigger: eventIndex !== -1 || lightScroll
             ? { trigger: element, start: "top 90%", once: true }
             : { trigger: element, start: "clamp(top 100%)", end: "clamp(top 50%)", scrub: .5 }
         });
