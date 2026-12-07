@@ -8,6 +8,7 @@ const assert = require("node:assert/strict");
 const urls = process.argv.slice(2);
 if (!urls.length) throw new Error("Provide one or more HTTP invitation URLs.");
 const engine = process.env.BROWSER === "webkit" ? webkit : chromium;
+const browserName = process.env.BROWSER === "webkit" ? "webkit" : "chromium";
 
 async function run(context, url, label, output) {
   const page = await context.newPage();
@@ -61,6 +62,28 @@ async function run(context, url, label, output) {
     await page.locator("#events").scrollIntoViewIfNeeded();
     await page.waitForTimeout(800);
     await page.screenshot({ path: path.join(output, label + "-events.png") });
+    // Controlled lab scroll: identical duration, viewport and travel fraction for each version.
+    const scrollFrames = await page.evaluate(async () => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      const limit = document.documentElement.scrollHeight - innerHeight;
+      const duration = 4000;
+      const intervals = [];
+      await new Promise(resolve => {
+        let start, previous;
+        function frame(t) {
+          if (start === undefined) start = t;
+          if (previous !== undefined) intervals.push(t - previous);
+          previous = t;
+          const fraction = Math.min(1, (t - start) / duration);
+          window.scrollTo({ top: limit * fraction, behavior: "instant" });
+          if (fraction < 1) requestAnimationFrame(frame); else resolve();
+        }
+        requestAnimationFrame(frame);
+      });
+      const sorted = intervals.slice().sort((a, b) => a - b);
+      const total = intervals.reduce((a, b) => a + b, 0);
+      return { samples: intervals.length, averageCallbackFps: total ? intervals.length * 1000 / total : null, p95IntervalMs: sorted[Math.max(0, Math.ceil(sorted.length * .95) - 1)] ?? null, over33ms: intervals.filter(n => n > 33.4).length };
+    });
     const after = await page.evaluate(() => ({
       horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
       longTasksMs: window.__lab.longTasks,
@@ -71,12 +94,13 @@ async function run(context, url, label, output) {
     }));
     assert.equal(after.horizontalOverflow, false);
     assert.deepEqual(errors, []);
-    return { label, url, openingMs, ...before, ...after, errors };
+    return { label, url, browserName, openingMs, scrollFrames, ...before, ...after, errors };
   } finally { await page.close(); }
 }
 
 (async () => {
-  const output = await fs.mkdtemp(path.join(os.tmpdir(), "invitation-perf-"));
+  const output = process.env.OUTPUT_DIR ? path.resolve(process.env.OUTPUT_DIR) : await fs.mkdtemp(path.join(os.tmpdir(), "invitation-perf-"));
+  await fs.mkdir(output, { recursive: true });
   const browser = await engine.launch();
   const results = [];
   try {
