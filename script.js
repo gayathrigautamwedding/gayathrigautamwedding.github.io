@@ -149,7 +149,12 @@ eventsList.innerHTML =
 eventsList.prepend(timelineLine);
 const eventCards = Array.from(eventsList.querySelectorAll(":scope > article"));
 eventsList.querySelectorAll(".event-venue-details").forEach(details => {
-  details.addEventListener("toggle", () => requestScrollLayout(true));
+  details.addEventListener("toggle", () => {
+    // The native details layout is already updated when toggle is dispatched.
+    // Align the dots immediately, even if WebKit delays animation frames.
+    positionTimeline();
+    requestScrollLayout(true);
+  });
 });
 const timelineDots = eventCards.map(() => {
   const dot = document.createElement("span");
@@ -197,6 +202,9 @@ function requestScrollLayout(needsTimeline = false) {
     if (eventsList.closest("[hidden]")) return;
     if (updateTimeline) positionTimeline();
     window.ScrollTrigger?.refresh();
+    // Refresh can restore/reapply reveal transforms and layout. Recheck the
+    // final geometry; the signature avoids writes if nothing changed.
+    if (updateTimeline) positionTimeline();
   });
 }
 
@@ -211,6 +219,7 @@ if ("ResizeObserver" in window) {
   // Detect actual event-card layout changes, not mobile toolbar height changes.
   const timelineObserver = new ResizeObserver(() => requestScrollLayout(true));
   timelineObserver.observe(eventsList);
+  eventCards.forEach(card => timelineObserver.observe(card));
 }
 
 document.querySelector("#families-list").innerHTML = wedding.families.map(family => `
@@ -1336,20 +1345,49 @@ function createMobileRevealController(gsap, Observer) {
   const states = new Map();
   let disposed = false;
 
+  function start(element, state) {
+    state.started = true;
+    observer.unobserve(element);
+    // Native opacity/transform animation can run on the compositor instead
+    // of driving CSS properties from the GSAP ticker on every frame.
+    if (typeof element.animate === "function") {
+      let animation;
+      try {
+        animation = element.animate([
+          { opacity: 0, transform: `translate(${state.from.x || 0}px, ${state.from.y || 0}px)` },
+          { opacity: 1, transform: "translate(0px, 0px)" }
+        ], { duration: 600, easing: "linear", fill: "both" });
+      } catch {
+        // Older browser engines can retain the existing GSAP animation.
+      }
+      if (animation) {
+        state.animation = animation;
+        animation.onfinish = () => {
+          if (disposed || states.get(element) !== state) return;
+          // Set the resting state before removing the native animation.
+          // Release its effect/layer rather than keeping fill:both forever.
+          gsap.set(element, { opacity: 1, x: 0, y: 0 });
+          states.delete(element);
+          animation.onfinish = null;
+          animation.cancel();
+        };
+        return;
+      }
+    }
+    state.tween = gsap.to(element, {
+      opacity: 1, x: 0, y: 0, duration: .6, ease: "none",
+      onComplete: () => {
+        if (!disposed && states.get(element) === state) states.delete(element);
+      }
+    });
+  }
+
   const observer = new Observer(entries => {
     entries.forEach(entry => {
       const element = entry.target;
       const state = states.get(element);
       if (!entry.isIntersecting || !state || state.started || disposed) return;
-      state.started = true;
-      observer.unobserve(element);
-      state.tween = gsap.to(element, {
-        opacity: 1, x: 0, y: 0, duration: .6, ease: "none",
-        onComplete: () => {
-          if (disposed || states.get(element) !== state) return;
-          states.delete(element);
-        }
-      });
+      start(element, state);
     });
   }, { rootMargin: "0px 0px -10% 0px" });
 
@@ -1357,14 +1395,20 @@ function createMobileRevealController(gsap, Observer) {
     add(element, from) {
       if (disposed || states.has(element)) return;
       gsap.set(element, from);
-      states.set(element, { started: false, tween: null });
+      states.set(element, { from, started: false, tween: null, animation: null });
       observer.observe(element);
     },
     dispose() {
       if (disposed) return;
       disposed = true;
       observer.disconnect();
-      states.forEach(state => state.tween?.kill());
+      states.forEach(state => {
+        if (state.animation) {
+          state.animation.onfinish = null;
+          state.animation.cancel();
+        }
+        state.tween?.kill();
+      });
       states.clear();
     }
   };

@@ -140,24 +140,35 @@ async function runProfile(browser, profile) {
         "offscreen event remains concealed");
       await page.evaluate(sel => {
         const target = document.querySelector(sel);
+        const originalAnimate = Element.prototype.animate;
         const originalTo = window.gsap.to;
-        window.__revealProbe = [];
+        window.__revealProbe = { native: [], gsap: 0 };
+        Element.prototype.animate = function(frames, options) {
+          if (this === target) window.__revealProbe.native.push({ frames, options });
+          return originalAnimate.apply(this, arguments);
+        };
         window.gsap.to = function(element, vars) {
-          if (element === target) window.__revealProbe.push({
-            opacity: vars.opacity, duration: vars.duration, y: vars.y, x: vars.x
-          });
+          if (element === target) window.__revealProbe.gsap++;
           return originalTo.apply(this, arguments);
         };
-        window.__restoreRevealProbe = () => { window.gsap.to = originalTo; };
+        window.__restoreRevealProbe = () => {
+          Element.prototype.animate = originalAnimate;
+          window.gsap.to = originalTo;
+        };
       }, selector);
       await jump(page, selector);
       await visibleOpacity(page, selector);
+      await page.waitForFunction(sel => document.querySelector(sel).getAnimations().length === 0, selector);
       const reveals = await page.evaluate(() => {
         window.__restoreRevealProbe();
         return window.__revealProbe;
       });
-      assert.deepEqual(reveals, [{ opacity: 1, duration: .6, y: 0, x: 0 }],
-        "one full-duration fade-and-slide reveal");
+      assert.equal(reveals.gsap, 0, "no GSAP reveal ticker on mobile");
+      assert.deepEqual(reveals.native, [{
+        frames: [{ opacity: 0, transform: "translate(-20px, 20px)" },
+          { opacity: 1, transform: "translate(0px, 0px)" }],
+        options: { duration: 600, easing: "linear", fill: "both" }
+      }], "one full-duration native fade-and-slide reveal");
     }
     assert.equal(await page.locator("#events-list > article").count(), 7);
     assert.equal(await page.locator("#events-list > .timeline-dot").count(), 7);
@@ -180,15 +191,39 @@ async function runProfile(browser, profile) {
     const details = page.locator(".event-venue-details").first();
     await details.locator("summary").click();
     assert.equal(await details.evaluate(el => el.open), true);
-    await page.waitForTimeout(300);
-    const dotAlignment = await page.evaluate(() => {
-      const cards = [...document.querySelectorAll("#events-list > article")];
-      const dots = [...document.querySelectorAll("#events-list > .timeline-dot")];
-      const offset = innerWidth <= 700 ? 24 : 28;
-      return cards.every((card, i) => Math.abs(dots[i].offsetTop + dots[i].offsetHeight / 2 - (card.offsetTop + offset)) <= 2);
-    });
-    assert.equal(dotAlignment, true, "timeline dots must remain aligned");
+    async function assertTimelineAligned(label) {
+      // Wait for the layout condition rather than a fixed 300 ms; headless
+      // WebKit may deliver ResizeObserver/RAF later under rendering load.
+      // Keep the same strict two-pixel tolerance.
+      const measure = () => {
+        const cards = [...document.querySelectorAll("#events-list > article")];
+        const dots = [...document.querySelectorAll("#events-list > .timeline-dot")];
+        const offset = innerWidth <= 700 ? 24 : 28;
+        return cards.map((card, i) => ({
+          cardTop: card.offsetTop,
+          expected: card.offsetTop + offset,
+          actual: dots[i].offsetTop + dots[i].offsetHeight / 2
+        }));
+      };
+      try {
+        await page.waitForFunction(() => {
+          const cards = [...document.querySelectorAll("#events-list > article")];
+          const dots = [...document.querySelectorAll("#events-list > .timeline-dot")];
+          const offset = innerWidth <= 700 ? 24 : 28;
+          return cards.length === dots.length && cards.every((card, i) =>
+            Math.abs(dots[i].offsetTop + dots[i].offsetHeight / 2 - (card.offsetTop + offset)) <= 2);
+        }, null, { timeout: 10000, polling: 100 });
+      } catch (error) {
+        console.error(label + " timeline positions:", JSON.stringify(await page.evaluate(measure)));
+        throw error;
+      }
+      const positions = await page.evaluate(measure);
+      assert.ok(positions.every(p => Math.abs(p.actual - p.expected) <= 2), label + " timeline dots must remain aligned");
+    }
+    await assertTimelineAligned("expanded address");
     await details.locator("summary").click();
+    assert.equal(await details.evaluate(el => el.open), false);
+    await assertTimelineAligned("collapsed address");
     await jump(page, "#events > h2");
     await page.screenshot({ path: path.join(output, name + "-events.png") });
     await page.locator(".fireworks-button").scrollIntoViewIfNeeded();
