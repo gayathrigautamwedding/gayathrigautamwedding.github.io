@@ -61,3 +61,9 @@ BROWSER=webkit node tests/performance-baseline.cjs http://localhost:8000/ http:/
 ```
 
 The harness records resource transfer sizes, navigation/paint timing, cover opening time, supported long-task observations and screenshots. It checks that all five invitation photographs load, the envelope opens, music controls appear, and there is no horizontal overflow. It is a lab comparison, not a real-iPhone or field INP benchmark. Results and screenshots are saved outside the site under a temporary directory. Font self-hosting and audio transcoding require source/version and quality checks and are intentionally deferred. Do not claim a measured improvement before running the comparison.
+
+## Envelope opening (PR 2)
+
+The opening still uses the original flap, hero, and cover-fade CSS and timings (950 ms hero reveal, 200 ms overlap, 2.8 s normal fallback). The controller prepares timeline geometry, canvas dimensions, the vine, and scroll effects over separate frames while the cover is present. It keeps the invitation inert until completion and uses filtered transition events to unlock once both normal transitions have ended, with timer fallbacks for throttled tabs and reduced-motion/unsupported-flap paths. Audio activation remains synchronous with the guest gesture. Initial hidden timeline measurement and redundant initial vine refresh are avoided.
+
+Run `node tests/envelope-opening.cjs` for deterministic controller tests covering normal opening, missing transition events/RAF, skip, repeated taps, reduced motion and unsupported clip-path. The existing `tests/performance-baseline.cjs` is the full browser benchmark; physical iPhone and visual regression testing are still required to confirm smoothness. CSS, assets and wedding data are unchanged.

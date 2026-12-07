@@ -130,7 +130,7 @@ const timelineDots = eventCards.map(() => {
 });
 
 function positionTimeline() {
-  if (eventCards.length < 2) return;
+  if (eventCards.length < 2 || eventsList.closest("[hidden]")) return;
   const phone = window.innerWidth <= 700;
   const dotOffset = phone ? 24 : 28;
   const dotRadius = phone ? 6 : 8;
@@ -148,6 +148,7 @@ function positionTimeline() {
 positionTimeline();
 window.addEventListener("resize", () => window.requestAnimationFrame(positionTimeline));
 if (document.fonts) document.fonts.ready.then(() => {
+  if (eventsList.closest("[hidden]")) return;
   positionTimeline();
   window.ScrollTrigger?.refresh();
 });
@@ -431,7 +432,6 @@ function stopPetals() {
   petalsContext.clearRect(0, 0, petalsWidth, petalsHeight);
 }
 
-resizePetalsCanvas();
 let previousPetalsWidth = petalsWidth;
 window.addEventListener("resize", () => {
   resizePetalsCanvas();
@@ -659,13 +659,64 @@ document.querySelectorAll(".language-option").forEach(button => {
 });
 
 let opening = false;
+let openingFinished = false;
 let openingTimers = [];
+let openingFrame = null;
+let openingPreparationStage = 0;
+let openingMode = null;
+let coverFadeStarted = false;
+let coverTransitionDone = false;
+let heroTransitionDone = false;
 let initializeScrollEffects = () => {};
+const coverFlap = cover.querySelector(".cover-flap");
+const heroContent = invitation.querySelector(".hero-content");
+
+function prepareOpeningStage() {
+  if (openingPreparationStage === 0) {
+    positionTimeline();
+    resizePetalsCanvas();
+    previousPetalsWidth = petalsWidth;
+  } else if (openingPreparationStage === 1) {
+    ensureVine();
+  } else if (openingPreparationStage === 2) {
+    initializeScrollEffects();
+  }
+  openingPreparationStage += 1;
+}
+
+function cancelOpeningFrame() {
+  if (openingFrame !== null) window.cancelAnimationFrame(openingFrame);
+  openingFrame = null;
+}
+
+function prepareOpeningNow() {
+  cancelOpeningFrame();
+  while (openingPreparationStage < 3) prepareOpeningStage();
+}
+
+function scheduleOpeningPreparation() {
+  // Let the first animation frame paint before doing layout and decorative setup.
+  openingFrame = window.requestAnimationFrame(() => {
+    openingFrame = window.requestAnimationFrame(function prepareNextFrame() {
+      openingFrame = null;
+      if (openingFinished || openingPreparationStage >= 3) return;
+      prepareOpeningStage();
+      if (openingPreparationStage < 3) {
+        openingFrame = window.requestAnimationFrame(prepareNextFrame);
+      }
+    });
+  });
+}
 
 function finishOpening() {
-  if (cover.hidden) return;
+  if (openingFinished) return;
+  openingFinished = true;
   openingTimers.forEach(timer => window.clearTimeout(timer));
   openingTimers = [];
+  prepareOpeningNow();
+  cover.removeEventListener("transitionend", onCoverTransitionEnd);
+  coverFlap.removeEventListener("transitionend", onFlapTransitionEnd);
+  heroContent.removeEventListener("transitionend", onHeroTransitionEnd);
   cover.hidden = true;
   cover.setAttribute("aria-hidden", "true");
   invitation.classList.remove("is-revealing", "hero-visible", "is-simple-reveal");
@@ -673,42 +724,92 @@ function finishOpening() {
   invitation.inert = false;
   document.documentElement.style.overflowY = "";
   petalsStarted = true;
-  resizePetalsCanvas();
   startPetals();
-  ensureVine();
-  positionTimeline();
-  initializeScrollEffects();
   document.querySelector("#couple-names").focus({ preventScroll: true });
 }
 
+function maybeFinishOpening() {
+  if (coverFadeStarted && coverTransitionDone && heroTransitionDone) finishOpening();
+}
+
+function onFlapTransitionEnd(event) {
+  if (event.target === coverFlap && event.propertyName === "transform") {
+    cover.classList.add("flap-settled");
+  }
+}
+
+function onCoverTransitionEnd(event) {
+  if (event.target !== cover || !coverFadeStarted) return;
+  if (openingMode === "simple" && event.propertyName === "opacity") {
+    finishOpening();
+  } else if (openingMode === "normal" && event.propertyName === "transform") {
+    coverTransitionDone = true;
+    maybeFinishOpening();
+  }
+}
+
+function onHeroTransitionEnd(event) {
+  if (openingMode !== "normal" || event.target !== heroContent || event.propertyName !== "transform") return;
+  heroTransitionDone = true;
+  maybeFinishOpening();
+}
+
+function startCoverFade() {
+  if (openingFinished) return;
+  coverFadeStarted = true;
+  cover.classList.add("is-away");
+  // Preserve the original 2.8s safety deadline in the normal animation sequence.
+  openingTimers.push(window.setTimeout(finishOpening, 1650));
+}
+
 function openInvitation(skipAnimation = false) {
-  startMusicOnGesture();
   if (opening) {
     if (skipAnimation) finishOpening();
     return;
   }
   opening = true;
+  openingMode = skipAnimation ? "skip" :
+    reducedMotionPreference.matches || !flapSupported ? "simple" : "normal";
   window.scrollTo(0, 0);
-  if (!skipAnimation) invitation.classList.add("is-revealing");
-  invitation.hidden = false;
-  invitation.inert = false;
+  if (openingMode !== "skip") invitation.classList.add("is-revealing");
+  if (openingMode === "simple") invitation.classList.add("is-simple-reveal");
   document.documentElement.style.overflowY = "clip";
-  if (skipAnimation) {
+  // The invitation can be laid out behind the cover, but remains noninteractive
+  // until the transition completes. Establish reveal state before exposing it.
+  invitation.hidden = false;
+  invitation.inert = true;
+
+  if (openingMode === "normal") {
+    cover.addEventListener("transitionend", onCoverTransitionEnd);
+    coverFlap.addEventListener("transitionend", onFlapTransitionEnd);
+    heroContent.addEventListener("transitionend", onHeroTransitionEnd);
+    cover.classList.add("is-opening");
+  }
+  // Must remain in the trusted click handler for iOS audio activation.
+  startMusicOnGesture();
+
+  if (openingMode === "skip") {
     finishOpening();
-  } else if (reducedMotionPreference.matches || !flapSupported) {
-    invitation.classList.add("is-simple-reveal");
+  } else if (openingMode === "simple") {
+    cover.addEventListener("transitionend", onCoverTransitionEnd);
+    prepareOpeningNow();
+    // Establish the starting opacity before the reduced-motion crossfade.
     void invitation.offsetWidth;
     invitation.classList.add("hero-visible");
+    coverFadeStarted = true;
     cover.classList.add("is-simple-opening");
     openingTimers.push(window.setTimeout(finishOpening, 420));
   } else {
-    cover.classList.add("is-opening");
-    openingTimers.push(window.setTimeout(() => invitation.classList.add("hero-visible"), 950));
+    scheduleOpeningPreparation();
     openingTimers.push(window.setTimeout(() => {
-      cover.classList.add("is-away");
-    }, 1150));
+      // A throttled tab or slow device may have missed the preparation frames.
+      prepareOpeningNow();
+      invitation.classList.add("hero-visible");
+      // Keep the original 200ms overlap between hero reveal and cover fade.
+      openingTimers.push(window.setTimeout(startCoverFade, 200));
+    }, 950));
+    // Release the flap's compositing hint even when transitionend is suppressed.
     openingTimers.push(window.setTimeout(() => cover.classList.add("flap-settled"), 1850));
-    openingTimers.push(window.setTimeout(finishOpening, 2800));
   }
 }
 
@@ -865,7 +966,7 @@ function updateVineFromScroll() {
   queueVineProgress(vineLengthAtY(tipY) / vineGeometry.length);
 }
 
-function rebuildVine(force = false) {
+function rebuildVine(force = false, refreshScroll = true) {
   const zoneRect = ivoryZone.getBoundingClientRect();
   const width = zoneRect.width;
   const height = zoneRect.height;
@@ -1010,7 +1111,7 @@ function rebuildVine(force = false) {
   vineGeometry = { top, width, height, endY, length: totalLength, lookup, nodes, stem, stemLength: stem.getTotalLength(), progress: -1, keepouts };
   if (animated) updateVineFromScroll();
   else applyVineProgress(1);
-  window.ScrollTrigger?.refresh();
+  if (refreshScroll) window.ScrollTrigger?.refresh();
 }
 
 function scheduleVineRebuild(force = false) {
@@ -1026,8 +1127,11 @@ function scheduleVineRebuild(force = false) {
 function ensureVine() {
   if (vineReady) return;
   vineReady = true;
-  rebuildVine();
-  if (document.fonts) document.fonts.ready.then(() => scheduleVineRebuild(true));
+  // Initial scroll-effect setup performs the refresh once after preparation.
+  rebuildVine(false, false);
+  if (document.fonts && document.fonts.status !== "loaded") {
+    document.fonts.ready.then(() => scheduleVineRebuild(true));
+  }
   window.addEventListener("resize", () => scheduleVineRebuild());
   if (window.ResizeObserver) {
     vineResizeObserver = new ResizeObserver(() => scheduleVineRebuild());
@@ -1104,6 +1208,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     window.requestAnimationFrame(() => window.ScrollTrigger.refresh());
   };
-  if (!invitation.hidden) initializeScrollEffects();
+  if (!invitation.hidden && openingPreparationStage >= 3) initializeScrollEffects();
 });
 
