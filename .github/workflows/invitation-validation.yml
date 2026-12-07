@@ -1,0 +1,62 @@
+name: Invitation validation
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  controller-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check script.js
+          node --check data.js
+          for test in tests/envelope-opening.cjs tests/scroll-reveals.cjs tests/vine-rendering.cjs tests/background-effects.cjs; do node "$test" || exit 1; done
+  browser-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright@1.51.1
+      - run: npx playwright install --with-deps "$BROWSER"
+      - name: Start local invitation and original baseline
+        id: servers
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/invitation-baseline" 3e9cbf5ae5db1e8d9f308927d8fc893daf70198b
+          python3 -m http.server 8000 --bind 127.0.0.1 > "$RUNNER_TEMP/candidate-server.log" 2>&1 &
+          python3 -m http.server 8001 --bind 127.0.0.1 --directory "$RUNNER_TEMP/invitation-baseline" > "$RUNNER_TEMP/baseline-server.log" 2>&1 &
+          for port in 8000 8001; do
+            for attempt in {1..20}; do curl -fsS "http://127.0.0.1:$port/" > /dev/null && break; sleep 1; done
+            curl -fsS "http://127.0.0.1:$port/" > /dev/null
+          done
+      - name: Browser regression checks
+        env:
+          OUTPUT_DIR: test-results/smoke
+        run: node tests/browser-regression.cjs http://127.0.0.1:8000/
+      - name: Before and after benchmark
+        if: ${{ !cancelled() && steps.servers.outcome == 'success' }}
+        env:
+          OUTPUT_DIR: test-results/benchmark
+        run: node tests/performance-baseline.cjs http://127.0.0.1:8001/ http://127.0.0.1:8000/
+      - name: Upload lab results and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: invitation-${{ matrix.browser }}-results
+          path: test-results/
+          if-no-files-found: warn
