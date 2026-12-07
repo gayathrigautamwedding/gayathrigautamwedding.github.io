@@ -56,6 +56,16 @@ function runScrollTests(source){
     const api=new Function("window","eventsList","eventCards","timelineLine","timelineDots",source.slice(t1,t2)+"\nreturn {positionTimeline,requestScrollLayout};")(window,eventsList,cards,line,dots);
     api.positionTimeline();equal(order.slice(0,3).join(","),"read,read,read","all reads before writes");const before=writes;api.positionTimeline();equal(writes,before,"stable geometry");offsets[1]=120;api.requestScrollLayout();api.requestScrollLayout(true);api.requestScrollLayout(true);equal(frames.length,1,"single frame");frames.shift()();equal(refresh,1,"single refresh");equal(dots[1].style.top,"138px","dot follows expanded card");hidden=true;api.requestScrollLayout(true);equal(frames.length,0,"hidden page ignored");
   });
+  test("timeline rechecks geometry after ScrollTrigger refresh",()=>{
+    const frames=[],offsets=[10,100,200];
+    const cards=offsets.map((_,i)=>({get offsetTop(){return offsets[i];}}));
+    const window={innerWidth:1440,requestAnimationFrame(cb){frames.push(cb);return frames.length;},ScrollTrigger:{refresh(){offsets[1]=130;}}};
+    const eventsList={closest(){return null;}},line={style:{},setAttribute(){},querySelector(){return {setAttribute(){}};}},dots=cards.map(()=>({style:{}}));
+    const api=new Function("window","eventsList","eventCards","timelineLine","timelineDots",source.slice(t1,t2)+"\nreturn {positionTimeline,requestScrollLayout};")(window,eventsList,cards,line,dots);
+    api.positionTimeline();equal(dots[1].style.top,"120px","initial desktop dot");
+    api.requestScrollLayout(true);frames.shift()();
+    equal(dots[1].style.top,"150px","dot follows post-refresh geometry");
+  });
   return passed;
 }
 

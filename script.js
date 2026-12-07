@@ -149,7 +149,12 @@ eventsList.innerHTML =
 eventsList.prepend(timelineLine);
 const eventCards = Array.from(eventsList.querySelectorAll(":scope > article"));
 eventsList.querySelectorAll(".event-venue-details").forEach(details => {
-  details.addEventListener("toggle", () => requestScrollLayout(true));
+  details.addEventListener("toggle", () => {
+    // The native details layout is already updated when toggle is dispatched.
+    // Align the dots immediately, even if WebKit delays animation frames.
+    positionTimeline();
+    requestScrollLayout(true);
+  });
 });
 const timelineDots = eventCards.map(() => {
   const dot = document.createElement("span");
@@ -197,6 +202,9 @@ function requestScrollLayout(needsTimeline = false) {
     if (eventsList.closest("[hidden]")) return;
     if (updateTimeline) positionTimeline();
     window.ScrollTrigger?.refresh();
+    // Refresh can restore/reapply reveal transforms and layout. Recheck the
+    // final geometry; the signature avoids writes if nothing changed.
+    if (updateTimeline) positionTimeline();
   });
 }
 
@@ -211,6 +219,7 @@ if ("ResizeObserver" in window) {
   // Detect actual event-card layout changes, not mobile toolbar height changes.
   const timelineObserver = new ResizeObserver(() => requestScrollLayout(true));
   timelineObserver.observe(eventsList);
+  eventCards.forEach(card => timelineObserver.observe(card));
 }
 
 document.querySelector("#families-list").innerHTML = wedding.families.map(family => `

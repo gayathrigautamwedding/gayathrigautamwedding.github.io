@@ -191,15 +191,39 @@ async function runProfile(browser, profile) {
     const details = page.locator(".event-venue-details").first();
     await details.locator("summary").click();
     assert.equal(await details.evaluate(el => el.open), true);
-    await page.waitForTimeout(300);
-    const dotAlignment = await page.evaluate(() => {
-      const cards = [...document.querySelectorAll("#events-list > article")];
-      const dots = [...document.querySelectorAll("#events-list > .timeline-dot")];
-      const offset = innerWidth <= 700 ? 24 : 28;
-      return cards.every((card, i) => Math.abs(dots[i].offsetTop + dots[i].offsetHeight / 2 - (card.offsetTop + offset)) <= 2);
-    });
-    assert.equal(dotAlignment, true, "timeline dots must remain aligned");
+    async function assertTimelineAligned(label) {
+      // Wait for the layout condition rather than a fixed 300 ms; headless
+      // WebKit may deliver ResizeObserver/RAF later under rendering load.
+      // Keep the same strict two-pixel tolerance.
+      const measure = () => {
+        const cards = [...document.querySelectorAll("#events-list > article")];
+        const dots = [...document.querySelectorAll("#events-list > .timeline-dot")];
+        const offset = innerWidth <= 700 ? 24 : 28;
+        return cards.map((card, i) => ({
+          cardTop: card.offsetTop,
+          expected: card.offsetTop + offset,
+          actual: dots[i].offsetTop + dots[i].offsetHeight / 2
+        }));
+      };
+      try {
+        await page.waitForFunction(() => {
+          const cards = [...document.querySelectorAll("#events-list > article")];
+          const dots = [...document.querySelectorAll("#events-list > .timeline-dot")];
+          const offset = innerWidth <= 700 ? 24 : 28;
+          return cards.length === dots.length && cards.every((card, i) =>
+            Math.abs(dots[i].offsetTop + dots[i].offsetHeight / 2 - (card.offsetTop + offset)) <= 2);
+        }, null, { timeout: 10000, polling: 100 });
+      } catch (error) {
+        console.error(label + " timeline positions:", JSON.stringify(await page.evaluate(measure)));
+        throw error;
+      }
+      const positions = await page.evaluate(measure);
+      assert.ok(positions.every(p => Math.abs(p.actual - p.expected) <= 2), label + " timeline dots must remain aligned");
+    }
+    await assertTimelineAligned("expanded address");
     await details.locator("summary").click();
+    assert.equal(await details.evaluate(el => el.open), false);
+    await assertTimelineAligned("collapsed address");
     await jump(page, "#events > h2");
     await page.screenshot({ path: path.join(output, name + "-events.png") });
     await page.locator(".fireworks-button").scrollIntoViewIfNeeded();
