@@ -3,7 +3,7 @@ function runVineTests(source) {
   function equal(a,b,label){if(a!==b)throw Error(`${label}: expected ${b}, got ${a}`);}
   function extract(start,end){const a=source.indexOf(start),b=source.indexOf(end,a);if(a<0||b<0)throw Error("Missing source block "+start);return source.slice(a,b);}
   const progress=extract("function setVineLeaf(","function queueVineProgress(");
-  const gradient=extract("function createVineStrokeGradient(","function rebuildVine(");
+  const gap=extract("function getCountdownGapBounds(","function rebuildVine(");
   const keepouts=extract("function getVineKeepouts(","function vinePointAtLength(");
   const passed=[];function test(name,fn){fn();passed.push(name);}
   function fixture(){
@@ -23,7 +23,22 @@ function runVineTests(source) {
   test("endpoint progress is never skipped by epsilon",()=>{const f=fixture();f.api.applyVineProgress(.99995);f.api.applyVineProgress(1);equal(f.geometry.stem.style.strokeDasharray,"none","full stem");f.api.applyVineProgress(.00005);f.api.applyVineProgress(0);equal(f.geometry.stem.style.strokeDasharray,"0 8045","empty stem");});
   test("unchanged leaf and stable progress skip SVG writes",()=>{const f=fixture();f.api.applyVineProgress(.5);const before=f.writes();f.api.applyVineProgress(.5);f.api.setVineLeaf(f.geometry.nodes[0],1);equal(f.writes(),before,"no redundant writes");f.api.applyVineProgress(.5002);if(f.writes()-before>5)throw Error("Unexpected stable-leaf writes");});
   test("binary search and large jumps retain all crossed leaves",()=>{const f=fixture();const {nodes}=f.geometry;equal(f.api.vineLowerBound(nodes,0),0,"lower edge");equal(f.api.vineLowerBound(nodes,1),150,"upper edge");equal(f.api.vineLowerBound(nodes,nodes[42].at),42,"exact position");f.api.applyVineProgress(1);equal(nodes.every(n=>n.growth===1),true,"all grown");f.api.applyVineProgress(0);equal(nodes.every(n=>n.growth===0),true,"all reset");});
-  test("countdown gradient keeps original fade boundaries and gold color",()=>{function element(type){return {type,attrs:{},children:[],style:{},setAttribute(k,v){this.attrs[k]=v;},append(n){this.children.push(n);}};}const document={createElementNS(ns,type){return element(type);}};const fn=new Function("document","svgNamespace",gradient+"\nreturn createVineStrokeGradient;")(document,"svg");const g=fn(1000,400,600);equal(g.attrs.gradientUnits,"userSpaceOnUse","coordinate system");equal(g.children.map(n=>n.attrs.offset).join(","),"0%,38.2%,40%,60%,61.8%,100%","fade boundaries");equal(g.children.map(n=>n.attrs["stop-opacity"]).join(","),"1,1,0,0,1,1","alpha");equal(g.children.every(n=>n.style.stopColor==="var(--gold)"),true,"color");});
+  test("countdown gap covers eyebrow, heading and complete timer using stable layout offsets",()=>{
+    const zone={};const section={offsetTop:700,offsetParent:zone};const items={
+      ".eyebrow":{offsetTop:96,offsetHeight:20,offsetParent:section},
+      "h2":{offsetTop:130,offsetHeight:45,offsetParent:section},
+      ".countdown":{offsetTop:215,offsetHeight:72,offsetParent:section}
+    };section.querySelector=key=>items[key];
+    const api=new Function(gap+"\nreturn getCountdownGapBounds;")();
+    const result=api(section,zone,1200);equal(result.top,784,"before eyebrow");equal(result.bottom,999,"after full timer");
+    items[".countdown"].offsetHeight=100;equal(api(section,zone,1005).bottom,1005,"clamped bottom");
+  });
+  test("countdown clip allows only the regions above and below text",()=>{
+    function element(type){return {type,attrs:{},children:[],setAttribute(k,v){this.attrs[k]=v;},append(n){this.children.push(n);}};}
+    const document={createElementNS(ns,type){return element(type);}};const fn=new Function("document","svgNamespace",gap+"\nreturn createVineCountdownClip;")(document,"svg");
+    const c=fn(390,1000,400,600);equal(c.type,"clipPath","clip shape");equal(c.attrs.clipPathUnits,"userSpaceOnUse","coordinates");equal(c.children.length,2,"two allowed rectangles");
+    equal(c.children[0].attrs.y,"0","upper start");equal(c.children[0].attrs.height,"400","upper end");equal(c.children[1].attrs.y,"600","lower start");equal(c.children[1].attrs.height,"400","lower end");equal(c.children.every(n=>n.attrs.width==="390"),true,"full width");
+  });
   test("keepout translation cache preserves bounds and reads shared ancestors once",()=>{const zone={},parent={parentElement:zone,transform:"5,7"},el1={parentElement:parent,transform:"2,3"},el2={parentElement:parent,transform:"none"};let reads=0;for(const el of [el1,el2]){el.textContent="text";el.closest=()=>null;el.matches=()=>false;el.rect={left:100,right:150,top:200,bottom:220};}zone.querySelectorAll=()=>[el1,el2];const document={createRange(){let node;return {selectNodeContents(n){node=n;},getBoundingClientRect(){return node.rect;}};}};const window={getComputedStyle(n){reads++;return {transform:n.transform};},DOMMatrixReadOnly:class{constructor(v){[this.m41,this.m42]=v.split(",").map(Number);}}};const fn=new Function("ivoryZone","window","document",keepouts+"\nreturn getVineKeepouts;")(zone,window,document);const result=fn({left:10,top:20});equal(result[0].left,69,"left with combined shift");equal(result[0].top,156,"top with combined shift");equal(result[1].left,71,"second left");equal(reads,3,"shared ancestor once");});
   return passed;
 }

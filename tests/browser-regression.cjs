@@ -42,6 +42,83 @@ async function visibleOpacity(page, selector) {
   }, selector);
 }
 
+async function assertCountdownVineGap(page) {
+  const geometry = await page.evaluate(() => {
+    const vine = document.querySelector(".vine");
+    const zone = document.querySelector(".ivory-zone").getBoundingClientRect();
+    const section = document.querySelector("#counting-down");
+    const rects = [...section.querySelectorAll(":scope > .eyebrow, :scope > h2, :scope > .countdown")].map(el => el.getBoundingClientRect());
+    const clip = vine.querySelector("#vine-countdown-clip");
+    const group = vine.querySelector("g[clip-path]");
+    const [upper, lower] = [...clip.querySelectorAll("rect")];
+    return {
+      gapTop: +upper.getAttribute("height"),
+      gapBottom: +lower.getAttribute("y"),
+      textTop: Math.min(...rects.map(r => r.top)) - zone.top,
+      textBottom: Math.max(...rects.map(r => r.bottom)) - zone.top,
+      width: zone.width, clipWidth: +upper.getAttribute("width"),
+      attached: group.getAttribute("clip-path") === "url(#vine-countdown-clip)" &&
+        [...vine.querySelectorAll(".vine-stem, .vine-leaf, .vine-tendril")].every(el => group.contains(el))
+    };
+  });
+  assert.equal(geometry.attached, true, "all vine decorations must use the clip");
+  assert.ok(geometry.gapTop <= geometry.textTop - 8, "vine stops before eyebrow");
+  assert.ok(geometry.gapBottom >= geometry.textBottom + 8, "vine resumes after the timer");
+  assert.ok(Math.abs(geometry.width - geometry.clipWidth) < 1, "clip spans the full invitation width");
+}
+
+async function assertRenderedVineGap(page) {
+  // Serialize the actual SVG with resolved paint styles, then rasterize it in
+  // the browser engine. In reduced motion the full vine is present. Inspect
+  // actual alpha pixels, not just the existence of a clipPath attribute.
+  const result = await page.evaluate(async () => {
+    const vine = document.querySelector(".vine");
+    const clip = vine.querySelector("#vine-countdown-clip");
+    const [upper, lower] = [...clip.querySelectorAll("rect")];
+    const top = +upper.getAttribute("height");
+    const bottom = +lower.getAttribute("y");
+    const width = +upper.getAttribute("width");
+    const margin = 24;
+    const height = Math.ceil(bottom - top + 2 * margin);
+    const clone = vine.cloneNode(true);
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clone.setAttribute("viewBox", "0 " + (top - margin) + " " + width + " " + height);
+    clone.setAttribute("width", String(Math.ceil(width)));
+    clone.setAttribute("height", String(height));
+    clone.removeAttribute("class");
+    clone.removeAttribute("style");
+    const originals = [...vine.querySelectorAll("g path")];
+    const copies = [...clone.querySelectorAll("g path")];
+    copies.forEach((el, i) => {
+      const cs = getComputedStyle(originals[i]);
+      for (const key of ["stroke", "fill", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "opacity", "vector-effect"]) {
+        el.style.setProperty(key, cs.getPropertyValue(key));
+      }
+    });
+    const svg = new XMLSerializer().serializeToString(clone);
+    const image = new Image();
+    const ready = new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; });
+    image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    await ready;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(width);
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, canvas.width, height).data;
+    let above = 0, inside = 0, below = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < canvas.width; x++) {
+      if (pixels[(y * canvas.width + x) * 4 + 3] === 0) continue;
+      if (y < margin - 1) above++;
+      else if (y >= margin + 1 && y < margin + bottom - top - 1) inside++;
+      else if (y > margin + bottom - top + 1) below++;
+    }
+    return { above, inside, below };
+  });
+  assert.equal(result.inside, 0, "rendered vine must be fully transparent throughout countdown");
+  assert.ok(result.above > 0 && result.below > 0, "rendered stem resumes on both sides of gap");
+}
+
 async function runProfile(browser, profile) {
   const { name, ...options } = profile;
   const context = await browser.newContext(options);
@@ -120,6 +197,7 @@ async function runProfile(browser, profile) {
     await page.waitForFunction(() => !document.querySelector(".fireworks-canvas"), null, { timeout: 6000 });
     await jump(page, "#counting-down > h2");
     await page.screenshot({ path: path.join(output, name + "-countdown.png") });
+    await assertCountdownVineGap(page);
     const countdownState = await page.locator("#countdown").evaluate(el => el.querySelectorAll("strong").length === 4 || el.textContent.trim() === "The moment is here!");
     assert.equal(countdownState, true);
     assert.equal(await page.locator(".vine-stem").count(), 1);
@@ -150,6 +228,10 @@ async function reduced(browser) {
     await page.locator(".fireworks-button").click();
     assert.equal(await page.locator(".fireworks-canvas").count(), 0);
     assert.equal(await page.locator(".vine-stem").evaluate(el => el.style.strokeDasharray), "none");
+    await jump(page, "#counting-down > h2");
+    await assertCountdownVineGap(page);
+    await assertRenderedVineGap(page);
+    await page.screenshot({ path: path.join(output, "reduced-motion-countdown.png") });
     console.log("PASS " + engineName + " reduced motion");
   } finally { await context.close(); }
 }

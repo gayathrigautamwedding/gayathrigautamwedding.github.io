@@ -974,7 +974,6 @@ skipButton.addEventListener("click", () => openInvitation(true));
 const ivoryZone = document.querySelector(".ivory-zone");
 const vineSvg = ivoryZone.querySelector(".vine");
 const countdownSection = ivoryZone.querySelector("#counting-down");
-const countdownHeading = countdownSection.querySelector("h2");
 ivoryZone.insertBefore(petalsCanvas, vineSvg);
 if ("IntersectionObserver" in window) {
   new IntersectionObserver(entries => {
@@ -1137,22 +1136,41 @@ function updateVineFromScroll() {
   queueVineProgress(vineLengthAtY(tipY) / vineGeometry.length);
 }
 
-function createVineStrokeGradient(height, gapTop, gapBottom) {
-  const gradient = document.createElementNS(svgNamespace, "linearGradient");
-  gradient.setAttribute("id", "vine-countdown-stroke");
-  gradient.setAttribute("gradientUnits", "userSpaceOnUse");
-  gradient.setAttribute("x1", "0");
-  gradient.setAttribute("y1", "0");
-  gradient.setAttribute("x2", "0");
-  gradient.setAttribute("y2", String(height));
-  [[0, 1], [gapTop - 18, 1], [gapTop, 0], [gapBottom, 0], [gapBottom + 18, 1], [height, 1]].forEach(([y, opacity]) => {
-    const stop = document.createElementNS(svgNamespace, "stop");
-    stop.setAttribute("offset", `${Math.max(0, Math.min(100, y / height * 100))}%`);
-    stop.style.stopColor = "var(--gold)";
-    stop.setAttribute("stop-opacity", String(opacity));
-    gradient.append(stop);
+// Use untransformed layout offsets: the countdown children may be moving
+// through their slide-in animations when the vine is built.
+function getCountdownGapBounds(section, zone, height) {
+  const elements = [section.querySelector(".eyebrow"), section.querySelector("h2"),
+    section.querySelector(".countdown")].filter(Boolean);
+  function localTop(element) {
+    let top = 0;
+    for (let current = element; current && current !== zone; current = current.offsetParent) {
+      top += current.offsetTop;
+    }
+    return top;
+  }
+  const top = Math.min(...elements.map(localTop));
+  const bottom = Math.max(...elements.map(element => localTop(element) + element.offsetHeight));
+  return {
+    top: Math.max(0, Math.min(height, top - 12)),
+    bottom: Math.max(0, Math.min(height, bottom + 12))
+  };
+}
+
+function createVineCountdownClip(width, height, gapTop, gapBottom) {
+  const clip = document.createElementNS(svgNamespace, "clipPath");
+  clip.setAttribute("id", "vine-countdown-clip");
+  clip.setAttribute("clipPathUnits", "userSpaceOnUse");
+  // A union of two rectangles, not a mask or gradient. The entire decorative
+  // group is clipped, so no stem, leaf or tendril can enter the text band.
+  [[0, gapTop], [gapBottom, height - gapBottom]].forEach(([y, h]) => {
+    const rect = document.createElementNS(svgNamespace, "rect");
+    rect.setAttribute("x", "0");
+    rect.setAttribute("y", String(y));
+    rect.setAttribute("width", String(width));
+    rect.setAttribute("height", String(Math.max(0, h)));
+    clip.append(rect);
   });
-  return gradient;
+  return clip;
 }
 
 function rebuildVine(force = false, refreshScroll = true) {
@@ -1161,8 +1179,11 @@ function rebuildVine(force = false, refreshScroll = true) {
   const height = zoneRect.height;
   if (!width || !height) return;
   const top = zoneRect.top + window.scrollY;
+  const { top: gapTop, bottom: gapBottom } = getCountdownGapBounds(countdownSection, ivoryZone, height);
   if (!force && vineGeometry && Math.abs(vineGeometry.width - width) < .5 &&
-      Math.abs(vineGeometry.height - height) < .5) {
+      Math.abs(vineGeometry.height - height) < .5 &&
+      Math.abs(vineGeometry.gapTop - gapTop) < .5 &&
+      Math.abs(vineGeometry.gapBottom - gapBottom) < .5) {
     // A toolbar or hero-height change can move the whole zone without changing
     // its local geometry. Reuse the path, leaf positions and keepouts.
     vineGeometry.top = top;
@@ -1173,8 +1194,6 @@ function rebuildVine(force = false, refreshScroll = true) {
   vineFrame = null;
   // Keep leaves clear of text; the countdown gets one deliberate stem gap below.
   const keepouts = getVineKeepouts(zoneRect);
-  const gapTop = countdownSection.offsetTop + countdownHeading.offsetTop - 12;
-  const gapBottom = countdownSection.offsetTop + countdownElement.offsetTop + countdownElement.offsetHeight + 4;
   const mobile = width <= 600;
   const stepY = mobile ? 330 : 380;
   // An even number of full sweeps lets the vine finish naturally on the left.
@@ -1216,15 +1235,12 @@ function rebuildVine(force = false, refreshScroll = true) {
   vineSvg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   vineSvg.setAttribute("preserveAspectRatio", "none");
   const defs = document.createElementNS(svgNamespace, "defs");
-  const gradient = createVineStrokeGradient(height, gapTop, gapBottom);
-  defs.append(gradient);
+  defs.append(createVineCountdownClip(width, height, gapTop, gapBottom));
   const vineGroup = document.createElementNS(svgNamespace, "g");
+  vineGroup.setAttribute("clip-path", "url(#vine-countdown-clip)");
   const stem = document.createElementNS(svgNamespace, "path");
   stem.setAttribute("class", "vine-stem");
   stem.setAttribute("d", path);
-  // Direct stroke alpha preserves the countdown fade without compositing a
-  // full-page luminance mask. The stylesheet still supplies width and opacity.
-  stem.style.stroke = "url(#vine-countdown-stroke)";
   const animated = Boolean(window.gsap && window.ScrollTrigger && !reducedMotionPreference.matches);
   const parts = [stem];
   const nodes = [];
@@ -1276,7 +1292,7 @@ function rebuildVine(force = false, refreshScroll = true) {
   nodes.sort((a, b) => a.at - b.at);
   vineGroup.append(...parts);
   vineSvg.replaceChildren(defs, vineGroup);
-  vineGeometry = { top, width, height, endY, length: totalLength, lookup, nodes, stem, stemLength: stem.getTotalLength(), progress: -1, keepouts };
+  vineGeometry = { top, width, height, gapTop, gapBottom, endY, length: totalLength, lookup, nodes, stem, stemLength: stem.getTotalLength(), progress: -1, keepouts };
   if (animated) updateVineFromScroll();
   else applyVineProgress(1);
   if (refreshScroll) requestScrollLayout();
