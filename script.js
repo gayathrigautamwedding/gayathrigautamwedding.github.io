@@ -61,30 +61,63 @@ document.querySelector("#footer-hashtag").textContent =
 const countdownElement = document.querySelector("#countdown");
 const countdownTarget = new Date("2027-01-20T10:15:00+05:30");
 
-function updateCountdown() {
-  const remainingMilliseconds = countdownTarget.getTime() - Date.now();
+function createCountdownController(element, target, clock, timers, isHidden) {
+  const fields = ["days", "hours", "minutes", "seconds"].map(key =>
+    element.querySelector("#countdown-" + key));
+  let interval = null;
+  let visible = false;
+  let expired = false;
 
-  if (!countdownElement) return;
-  if (remainingMilliseconds <= 0) {
-    countdownElement.textContent = "The moment is here!";
-    return;
+  function stop() {
+    if (interval !== null) timers.clearInterval(interval);
+    interval = null;
   }
 
-  const remainingSeconds = Math.floor(remainingMilliseconds / 1000);
-  const days = Math.floor(remainingSeconds / 86400);
-  const hours = Math.floor((remainingSeconds % 86400) / 3600);
-  const minutes = Math.floor((remainingSeconds % 3600) / 60);
-  const seconds = remainingSeconds % 60;
+  function update() {
+    if (expired) return;
+    const remaining = target - clock();
+    if (remaining <= 0) {
+      expired = true;
+      element.textContent = "The moment is here!";
+      stop();
+      return;
+    }
+    const seconds = Math.floor(remaining / 1000);
+    const values = [Math.floor(seconds / 86400), Math.floor(seconds % 86400 / 3600),
+      Math.floor(seconds % 3600 / 60), seconds % 60];
+    fields.forEach((field, index) => {
+      const value = String(values[index]);
+      if (field && field.textContent !== value) field.textContent = value;
+    });
+  }
 
-  countdownElement.querySelector("#countdown-days").textContent = days;
-  countdownElement.querySelector("#countdown-hours").textContent = hours;
-  countdownElement.querySelector("#countdown-minutes").textContent = minutes;
-  countdownElement.querySelector("#countdown-seconds").textContent = seconds;
+  function sync() {
+    if (!visible || isHidden() || expired) { stop(); return; }
+    update();
+    if (!expired && interval === null) interval = timers.setInterval(update, 1000);
+  }
+
+  return {
+    update,
+    setVisible(value) { visible = value; sync(); },
+    sync
+  };
 }
 
 if (countdownElement) {
-  updateCountdown();
-  window.setInterval(updateCountdown, 1000);
+  const countdown = createCountdownController(countdownElement, countdownTarget.getTime(),
+    () => Date.now(), window, () => document.hidden);
+  // Populate once for layout measurements; start ticking only near the section.
+  countdown.update();
+  if ("IntersectionObserver" in window) {
+    const countdownObserver = new IntersectionObserver(entries => {
+      countdown.setVisible(entries[0].isIntersecting);
+    }, { rootMargin: "250px 0px" });
+    countdownObserver.observe(countdownElement);
+  } else {
+    countdown.setVisible(true);
+  }
+  document.addEventListener("visibilitychange", countdown.sync);
 }
 
 const eventsList = document.querySelector("#events-list");
@@ -197,20 +230,105 @@ document.querySelectorAll(".family-photo").forEach(image => {
   image.src = image.dataset.photo;
 });
 
+// Both canvas effects share a single pending browser animation callback.
+function createEffectFrameScheduler(host) {
+  const pending = new Map();
+  let nextId = 0;
+  let frame = null;
+  let dispatching = false;
+  function schedule() {
+    if (frame === null && !dispatching && pending.size) frame = host.requestAnimationFrame(dispatch);
+  }
+  function dispatch(timestamp) {
+    frame = null;
+    dispatching = true;
+    try {
+      for (const id of Array.from(pending.keys())) {
+        const callback = pending.get(id);
+        if (!callback) continue;
+        pending.delete(id);
+        callback(timestamp);
+      }
+    } finally {
+      dispatching = false;
+      schedule();
+    }
+  }
+  return {
+    request(callback) {
+      const id = ++nextId;
+      pending.set(id, callback);
+      schedule();
+      return id;
+    },
+    cancel(id) {
+      pending.delete(id);
+      if (!pending.size && frame !== null) {
+        host.cancelAnimationFrame(frame);
+        frame = null;
+      }
+    }
+  };
+}
+
+const effectFrames = createEffectFrameScheduler(window);
+
+// Cache exact-size vector shapes, with the same drawing commands as before.
+function traceParticleShape(path, size, shape) {
+  if (shape === "falling-petal") {
+    path.moveTo(0, -size);
+    path.bezierCurveTo(size * .85, -size * .55, size * .75, size * .45, 0, size);
+    path.bezierCurveTo(-size * .75, size * .45, -size * .85, -size * .55, 0, -size);
+  } else {
+    path.moveTo(0, -size / 2);
+    path.quadraticCurveTo(size / 2, 0, 0, size / 2);
+    path.quadraticCurveTo(-size / 2, 0, 0, -size / 2);
+  }
+}
+
+function fillParticleShape(context, particle, shape) {
+  if (typeof window.Path2D === "function") {
+    if (!particle.path) {
+      particle.path = new window.Path2D();
+      traceParticleShape(particle.path, particle.size, shape);
+    }
+    context.fill(particle.path);
+  } else {
+    context.beginPath();
+    traceParticleShape(context, particle.size, shape);
+    context.fill();
+  }
+}
+
+function particleOnScreen(particle, width, height) {
+  const radius = particle.size * 1.5 + 3;
+  return particle.x + radius >= 0 && particle.y + radius >= 0 &&
+    particle.x - radius <= width && particle.y - radius <= height;
+}
+
 let fireworksCanvas = null;
 let fireworksContext = null;
 let fireworksParticles = [];
 let fireworksAnimationId = null;
 let fireworksStartTime = null;
 let fireworksPreviousFrame = null;
+let fireworksWidth = 0;
+let fireworksHeight = 0;
+let fireworksPixelRatio = 0;
 const fireworksButton = document.querySelector(".fireworks-button");
 const FIREWORKS_DURATION = 2000;
 
 function resizeFireworksCanvas() {
-  if (!fireworksCanvas) return;
-  const ratio = Math.min(window.devicePixelRatio || 1, window.innerWidth <= 600 ? 1.5 : 2);
-  fireworksCanvas.width = Math.round(window.innerWidth * ratio);
-  fireworksCanvas.height = Math.round(window.innerHeight * ratio);
+  if (!fireworksCanvas || !fireworksContext) return;
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const ratio = Math.min(window.devicePixelRatio || 1, width <= 600 ? 1.5 : 2);
+  if (width === fireworksWidth && height === fireworksHeight && ratio === fireworksPixelRatio) return;
+  fireworksWidth = width;
+  fireworksHeight = height;
+  fireworksPixelRatio = ratio;
+  fireworksCanvas.width = Math.round(width * ratio);
+  fireworksCanvas.height = Math.round(height * ratio);
   fireworksContext.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 
@@ -244,21 +362,31 @@ function createFirework() {
   }
 }
 
+function stopFireworks() {
+  if (fireworksAnimationId !== null) effectFrames.cancel(fireworksAnimationId);
+  fireworksAnimationId = null;
+  fireworksCanvas?.remove();
+  fireworksCanvas = null;
+  fireworksContext = null;
+  fireworksParticles = [];
+  fireworksPreviousFrame = null;
+  fireworksWidth = fireworksHeight = fireworksPixelRatio = 0;
+}
+
 function animateFireworks(timestamp) {
+  fireworksAnimationId = null;
+  if (!fireworksContext || document.hidden || reducedMotionPreference.matches) {
+    stopFireworks();
+    return;
+  }
   const elapsed = timestamp - fireworksStartTime;
   if (elapsed >= FIREWORKS_DURATION) {
-    fireworksParticles = [];
-    fireworksContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
-    fireworksCanvas.remove();
-    fireworksCanvas = null;
-    fireworksContext = null;
-    fireworksAnimationId = null;
-    fireworksPreviousFrame = null;
+    stopFireworks();
     return;
   }
   const delta = fireworksPreviousFrame === null ? 0 : Math.min((timestamp - fireworksPreviousFrame) / 1000, .05);
   fireworksPreviousFrame = timestamp;
-  fireworksContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  fireworksContext.clearRect(0, 0, fireworksWidth, fireworksHeight);
   fireworksContext.globalAlpha = elapsed < FIREWORKS_DURATION * .7
     ? 1 : (FIREWORKS_DURATION - elapsed) / (FIREWORKS_DURATION * .3);
 
@@ -267,6 +395,7 @@ function animateFireworks(timestamp) {
     particle.y += particle.vy * delta;
     particle.vy += particle.gravity * delta;
     particle.rotation += particle.spin * delta;
+    if (!particleOnScreen(particle, fireworksWidth, fireworksHeight)) return;
     fireworksContext.save();
     fireworksContext.translate(particle.x, particle.y);
     fireworksContext.rotate(particle.rotation);
@@ -274,36 +403,29 @@ function animateFireworks(timestamp) {
     if (particle.shape === "confetti") {
       fireworksContext.fillRect(-particle.size / 2, -particle.size / 3, particle.size, particle.size * .66);
     } else {
-      fireworksContext.beginPath();
-      fireworksContext.moveTo(0, -particle.size / 2);
-      fireworksContext.quadraticCurveTo(particle.size / 2, 0, 0, particle.size / 2);
-      fireworksContext.quadraticCurveTo(-particle.size / 2, 0, 0, -particle.size / 2);
-      fireworksContext.fill();
+      fillParticleShape(fireworksContext, particle, "firework-petal");
     }
     fireworksContext.restore();
   });
 
   fireworksContext.globalAlpha = 1;
-  fireworksAnimationId = window.requestAnimationFrame(animateFireworks);
+  fireworksAnimationId = effectFrames.request(animateFireworks);
 }
 
 function lightTheFireworks() {
-  if (reducedMotionPreference.matches) return;
-  if (fireworksAnimationId !== null) {
-    window.cancelAnimationFrame(fireworksAnimationId);
-    fireworksCanvas?.remove();
-    fireworksParticles = [];
-  }
+  if (document.hidden || reducedMotionPreference.matches) return;
+  stopFireworks();
   fireworksCanvas = document.createElement("canvas");
   fireworksCanvas.className = "fireworks-canvas";
   fireworksCanvas.setAttribute("aria-hidden", "true");
   document.body.appendChild(fireworksCanvas);
   fireworksContext = fireworksCanvas.getContext("2d");
+  if (!fireworksContext) { stopFireworks(); return; }
   resizeFireworksCanvas();
   fireworksStartTime = window.performance.now();
   fireworksPreviousFrame = null;
   createFirework();
-  fireworksAnimationId = window.requestAnimationFrame(animateFireworks);
+  fireworksAnimationId = effectFrames.request(animateFireworks);
 }
 
 window.addEventListener("resize", resizeFireworksCanvas);
@@ -311,18 +433,16 @@ window.addEventListener("resize", resizeFireworksCanvas);
 fireworksButton.addEventListener("click", lightTheFireworks);
 const lastEventCard = eventCards[eventCards.length - 1];
 if (lastEventCard && "IntersectionObserver" in window) {
-  const celebrateWhenButtonVisible = () => {
-    const bounds = fireworksButton.getBoundingClientRect();
-    if (bounds.top < window.innerHeight && bounds.bottom > 0) {
-      window.removeEventListener("scroll", celebrateWhenButtonVisible);
+  const buttonObserver = new IntersectionObserver(entries => {
+    if (entries[0].isIntersecting) {
+      buttonObserver.disconnect();
       lightTheFireworks();
     }
-  };
+  });
   const celebrationObserver = new IntersectionObserver(entries => {
     if (entries[0].isIntersecting && window.scrollY > 0) {
       celebrationObserver.disconnect();
-      window.addEventListener("scroll", celebrateWhenButtonVisible, { passive: true });
-      celebrateWhenButtonVisible();
+      buttonObserver.observe(fireworksButton);
     }
   }, { rootMargin: "0px 0px -40% 0px" });
   celebrationObserver.observe(lastEventCard);
@@ -344,6 +464,7 @@ let petalsWidth = 0;
 let petalsHeight = 0;
 
 function resizePetalsCanvas() {
+  if (!petalsContext || !petalsCanvas.isConnected) return;
   const pixelRatio = Math.min(window.devicePixelRatio || 1, window.innerWidth <= 600 ? 1.5 : 2);
   const cssWidth = petalsCanvas.clientWidth;
   const cssHeight = petalsCanvas.clientHeight;
@@ -384,31 +505,19 @@ function drawPetal(petal) {
   petalsContext.rotate(petal.rotation);
   petalsContext.globalAlpha = petal.opacity;
   petalsContext.fillStyle = petal.color;
-  petalsContext.beginPath();
-  petalsContext.moveTo(0, -petal.size);
-  petalsContext.bezierCurveTo(
-    petal.size * 0.85, -petal.size * 0.55,
-    petal.size * 0.75, petal.size * 0.45,
-    0, petal.size
-  );
-  petalsContext.bezierCurveTo(
-    -petal.size * 0.75, petal.size * 0.45,
-    -petal.size * 0.85, -petal.size * 0.55,
-    0, -petal.size
-  );
-  petalsContext.fill();
+  fillParticleShape(petalsContext, petal, "falling-petal");
   petalsContext.restore();
 }
 
 function animatePetals(timestamp) {
-  if (document.hidden || reducedMotionPreference.matches || !petalsStarted) {
+  if (document.hidden || reducedMotionPreference.matches || !petalsStarted || !petalsVisible || !petalsContext) {
     petalsAnimationId = null;
     previousPetalsFrame = null;
     return;
   }
 
   if (previousPetalsFrame !== null && timestamp - previousPetalsFrame < 30) {
-    petalsAnimationId = window.requestAnimationFrame(animatePetals);
+    petalsAnimationId = effectFrames.request(animatePetals);
     return;
   }
 
@@ -433,48 +542,61 @@ function animatePetals(timestamp) {
       petal.baseX = Math.random() * petalsWidth;
     }
 
-    drawPetal(petal);
+    if (particleOnScreen(petal, petalsWidth, petalsHeight)) drawPetal(petal);
   });
 
-  petalsAnimationId = window.requestAnimationFrame(animatePetals);
+  petalsAnimationId = effectFrames.request(animatePetals);
 }
 
 function startPetals() {
-  if (petalsAnimationId !== null || document.hidden || reducedMotionPreference.matches || !petalsStarted || !petalsVisible) {
+  if (!petalsContext || petalsAnimationId !== null || document.hidden || reducedMotionPreference.matches || !petalsStarted || !petalsVisible) {
     return;
   }
 
   if (petalParticles.length === 0) {
     createPetalParticles();
   }
-  petalsAnimationId = window.requestAnimationFrame(animatePetals);
+  petalsAnimationId = effectFrames.request(animatePetals);
 }
 
 function stopPetals() {
   if (petalsAnimationId !== null) {
-    window.cancelAnimationFrame(petalsAnimationId);
+    effectFrames.cancel(petalsAnimationId);
     petalsAnimationId = null;
   }
   previousPetalsFrame = null;
-  petalsContext.clearRect(0, 0, petalsWidth, petalsHeight);
+  petalsContext?.clearRect(0, 0, petalsWidth, petalsHeight);
 }
 
 let previousPetalsWidth = petalsWidth;
+let particleResizeFrame = null;
 window.addEventListener("resize", () => {
-  resizePetalsCanvas();
-  if (petalsStarted && petalsWidth !== previousPetalsWidth) createPetalParticles();
-  previousPetalsWidth = petalsWidth;
+  if (!petalsStarted || particleResizeFrame !== null) return;
+  particleResizeFrame = window.requestAnimationFrame(() => {
+    particleResizeFrame = null;
+    if (document.hidden) return;
+    resizePetalsCanvas();
+    if (petalsWidth !== previousPetalsWidth) createPetalParticles();
+    previousPetalsWidth = petalsWidth;
+  });
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     stopPetals();
+    stopFireworks();
   } else {
+    if (petalsStarted) {
+      resizePetalsCanvas();
+      if (petalsWidth !== previousPetalsWidth) createPetalParticles();
+      previousPetalsWidth = petalsWidth;
+    }
     startPetals();
   }
 });
 reducedMotionPreference.addEventListener("change", () => {
   if (reducedMotionPreference.matches) {
     stopPetals();
+    stopFireworks();
   } else {
     startPetals();
   }
@@ -636,11 +758,17 @@ musicToggle.addEventListener("click", () => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     musicWasPlaying = !music.paused && !musicMuted;
+    if (musicFadeFrame !== null) {
+      window.cancelAnimationFrame(musicFadeFrame);
+      musicFadeFrame = null;
+    }
     music.pause();
-  } else if (musicWasPlaying) {
+  } else if (musicWasPlaying && !musicMuted) {
     musicContext?.resume();
     playMusic();
-    if (!musicFadingOut) rampMusic(MUSIC_VOLUME, .4);
+    if (musicFadingOut && Number.isFinite(music.duration)) {
+      rampMusic(0, Math.max(.1, music.duration - music.currentTime));
+    } else rampMusic(MUSIC_VOLUME, .4);
     musicWasPlaying = false;
   }
 });
