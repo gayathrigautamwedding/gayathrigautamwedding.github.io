@@ -180,7 +180,7 @@ const FIREWORKS_DURATION = 2000;
 
 function resizeFireworksCanvas() {
   if (!fireworksCanvas) return;
-  const ratio = window.devicePixelRatio || 1;
+  const ratio = Math.min(window.devicePixelRatio || 1, window.innerWidth <= 600 ? 1.5 : 2);
   fireworksCanvas.width = Math.round(window.innerWidth * ratio);
   fireworksCanvas.height = Math.round(window.innerHeight * ratio);
   fireworksContext.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -310,6 +310,7 @@ const reducedMotionPreference = window.matchMedia("(prefers-reduced-motion: redu
 let petalParticles = [];
 let petalsAnimationId = null;
 let petalsStarted = false;
+let petalsVisible = false;
 let previousPetalsFrame = null;
 let petalsWidth = 0;
 let petalsHeight = 0;
@@ -387,7 +388,11 @@ function animatePetals(timestamp) {
     ? 0
     : Math.min((timestamp - previousPetalsFrame) / 1000, 0.05);
   previousPetalsFrame = timestamp;
-  petalsContext.clearRect(0, 0, petalsWidth, petalsHeight);
+  // Clear only the pixels occupied by last frame's petals.
+  petalParticles.forEach(petal => {
+    const radius = petal.size * 1.5 + 3;
+    petalsContext.clearRect(petal.x - radius, petal.y - radius, radius * 2, radius * 2);
+  });
 
   petalParticles.forEach(petal => {
     petal.y += petal.speed * elapsedSeconds;
@@ -407,7 +412,7 @@ function animatePetals(timestamp) {
 }
 
 function startPetals() {
-  if (petalsAnimationId !== null || document.hidden || reducedMotionPreference.matches || !petalsStarted) {
+  if (petalsAnimationId !== null || document.hidden || reducedMotionPreference.matches || !petalsStarted || !petalsVisible) {
     return;
   }
 
@@ -715,6 +720,15 @@ const vineSvg = ivoryZone.querySelector(".vine");
 const countdownSection = ivoryZone.querySelector("#counting-down");
 const countdownHeading = countdownSection.querySelector("h2");
 ivoryZone.insertBefore(petalsCanvas, vineSvg);
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(entries => {
+    petalsVisible = entries[0].isIntersecting;
+    if (petalsVisible) startPetals();
+    else stopPetals();
+  }).observe(ivoryZone);
+} else {
+  petalsVisible = true;
+}
 const svgNamespace = "http://www.w3.org/2000/svg";
 let vineReady = false;
 let vineGeometry = null;
@@ -815,8 +829,8 @@ function applyVineProgress(progress) {
   const amount = Math.max(0, Math.min(1, progress));
   if (Math.abs(amount - vineGeometry.progress) < .0001) return;
   vineGeometry.progress = amount;
-  vineGeometry.growthRect.setAttribute("height", String(amount === 1
-    ? vineGeometry.height : vinePointAtLength(vineGeometry.lookup, amount * vineGeometry.length).y));
+  vineGeometry.stem.style.strokeDasharray = amount === 1
+    ? "none" : `${amount * vineGeometry.stemLength} ${vineGeometry.stemLength}`;
   const nodes = vineGeometry.nodes;
   const ramp = Math.min(.012, 24 / vineGeometry.length);
   let nextHead = vineHeadIndex;
@@ -936,20 +950,11 @@ function rebuildVine(force = false) {
   visible.setAttribute("fill", "url(#vine-countdown-gap)");
   mask.append(visible);
   defs.append(gradient, mask);
-  const growthClip = document.createElementNS(svgNamespace, "clipPath");
-  growthClip.setAttribute("id", "vine-growth-clip");
-  growthClip.setAttribute("clipPathUnits", "userSpaceOnUse");
-  const growthRect = document.createElementNS(svgNamespace, "rect");
-  growthRect.setAttribute("width", String(width));
-  growthRect.setAttribute("height", "0");
-  growthClip.append(growthRect);
-  defs.append(growthClip);
   const vineGroup = document.createElementNS(svgNamespace, "g");
-  vineGroup.setAttribute("mask", "url(#vine-countdown-mask)");
-  vineGroup.setAttribute("clip-path", "url(#vine-growth-clip)");
   const stem = document.createElementNS(svgNamespace, "path");
   stem.setAttribute("class", "vine-stem");
   stem.setAttribute("d", path);
+  stem.setAttribute("mask", "url(#vine-countdown-mask)");
   const animated = Boolean(window.gsap && window.ScrollTrigger && !reducedMotionPreference.matches);
   const parts = [stem];
   const nodes = [];
@@ -1002,7 +1007,7 @@ function rebuildVine(force = false) {
   vineGroup.append(...parts);
   vineSvg.replaceChildren(defs, vineGroup);
   vineHeadIndex = 0;
-  vineGeometry = { top, width, height, endY, length: totalLength, lookup, nodes, growthRect, progress: -1, keepouts };
+  vineGeometry = { top, width, height, endY, length: totalLength, lookup, nodes, stem, stemLength: stem.getTotalLength(), progress: -1, keepouts };
   if (animated) updateVineFromScroll();
   else applyVineProgress(1);
   window.ScrollTrigger?.refresh();
@@ -1044,6 +1049,17 @@ document.addEventListener("DOMContentLoaded", () => {
     started = true;
     media.add("(prefers-reduced-motion: no-preference)", () => {
       const lightScroll = window.matchMedia("(hover: none) and (pointer: coarse)").matches || window.innerWidth <= 700;
+      const revealObserver = lightScroll && "IntersectionObserver" in window
+        ? new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+              if (!entry.isIntersecting) return;
+              revealObserver.unobserve(entry.target);
+              window.gsap.to(entry.target, {
+                opacity: 1, x: 0, y: 0, duration: .6, ease: "none"
+              });
+            });
+          }, { rootMargin: "0px 0px -10% 0px" })
+        : null;
       const revealSelector = [
         "#couple > .eyebrow", "#couple > h2", "#couple > .couple-photo", "#couple .couple-grid > article",
         "#events > .eyebrow", "#events > h2", "#events > .section-intro", "#events-list > article", "#events > .fireworks-button",
@@ -1055,6 +1071,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const eventIndex = eventCards.indexOf(element);
         const from = { opacity: 0, y: lightScroll ? 20 : 40 };
         if (eventIndex !== -1) from.x = eventIndex % 2 ? (lightScroll ? 20 : 40) : (lightScroll ? -20 : -40);
+        if (revealObserver) {
+          window.gsap.set(element, from);
+          revealObserver.observe(element);
+          return;
+        }
         window.gsap.fromTo(element, from, {
           opacity: 1, x: 0, y: 0, duration: lightScroll ? .6 : 1, ease: "none",
           scrollTrigger: eventIndex !== -1 || lightScroll
@@ -1079,6 +1100,7 @@ document.addEventListener("DOMContentLoaded", () => {
         scrollTrigger: { trigger: eventsList, start: "top 85%", end: "bottom 40%", scrub: true }
       });
 
+      return () => revealObserver?.disconnect();
     });
     window.requestAnimationFrame(() => window.ScrollTrigger.refresh());
   };

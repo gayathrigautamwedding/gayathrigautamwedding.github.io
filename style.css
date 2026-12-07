@@ -644,6 +644,9 @@ a:focus-visible {
   box-shadow: 0 14px 38px color-mix(in srgb, var(--wine-shade) 8%, transparent);
 }
 
+.couple-photo picture,
+.couple-portrait picture { display: block; width: 100%; height: 100%; }
+
 .couple-photo img {
   display: block;
   width: 100%;

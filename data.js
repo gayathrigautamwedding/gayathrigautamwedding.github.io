@@ -88,8 +88,8 @@ window.WEDDINGS = {
 
     haldiVenue: {
       name: "Location",
-      address: "4F, Mhada Complex, Virar West",
-      mapUrl: "https://maps.google.com/?q=4F,+Mhada+Complex,+Virar+West"
+      address: "Virar, Mumbai",
+      mapUrl: ""
     },
 
     receptionVenue: {
