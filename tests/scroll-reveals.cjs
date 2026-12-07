@@ -23,6 +23,30 @@ function runScrollTests(source){
   test("fast swipe never snaps or kills an active reveal",()=>{const f=fixture(),el={};f.ctl.add(el,{opacity:0,y:20});f.observer.emit(el);f.observer.emit(el,false);f.observer.emit(el);equal(f.tweens.length,1,"one tween");equal(f.tweens[0].killed,false,"preserve full animation");equal(f.sets.length,1,"no instant completion write");f.tweens[0].props.onComplete();equal(f.observer.targets.size,0,"unobserve");f.observer.emit(el);equal(f.tweens.length,1,"never replay completed reveal");});
   test("jump and reverse scrolling reveal newly intersecting items independently",()=>{const f=fixture(),el={},other={};f.ctl.add(el,{opacity:0,y:20});f.ctl.add(other,{opacity:0,y:20});f.observer.emit(other);equal(f.tweens.length,1,"only entered item");equal(f.tweens[0].el,other,"correct item");f.observer.emit(el);equal(f.tweens.length,2,"previous item on reverse scroll");});
   test("cleanup disconnects and cancels active work",()=>{const f=fixture(),el={},other={};f.ctl.add(el,{opacity:0});f.ctl.add(other,{opacity:0});f.observer.emit(el);f.ctl.dispose();f.ctl.dispose();equal(f.observer.disconnected,true,"observer disconnected");equal(f.tweens[0].killed,true,"active tween killed");f.observer.emit(other);equal(f.tweens.length,1,"ignore stale callback");});
+  test("native reveal preserves exact keyframes and duration without JS tween",()=>{
+    const f=fixture();const calls=[];const animation={onfinish:null,canceled:false,cancel(){this.canceled=true;}};
+    const el={animate(frames,options){calls.push({frames,options});return animation;}};
+    f.ctl.add(el,{opacity:0,x:-20,y:20});equal(calls.length,0,"hidden before entry");
+    f.observer.emit(el);f.observer.emit(el,false);f.observer.emit(el);
+    equal(calls.length,1,"one native animation");equal(f.tweens.length,0,"no GSAP ticker tween");
+    equal(JSON.stringify(calls[0].frames),JSON.stringify([{opacity:0,transform:"translate(-20px, 20px)"},{opacity:1,transform:"translate(0px, 0px)"}]),"exact slide/fade");
+    equal(calls[0].options.duration,600,"full duration");equal(calls[0].options.easing,"linear","original easing");
+    equal(f.sets.length,1,"no immediate completion");animation.onfinish();
+    equal(f.sets.length,2,"resting state only");equal(f.sets.at(-1).props.opacity,1,"fully visible");
+    equal(animation.canceled,true,"release effect");equal(animation.onfinish,null,"release callback");
+    f.observer.emit(el);equal(calls.length,1,"no replay");
+  });
+  test("native cancellation on cleanup does not allow stale completion writes",()=>{
+    const f=fixture();const animation={onfinish:null,canceled:false,cancel(){this.canceled=true;}};
+    const el={animate(){return animation;}};f.ctl.add(el,{opacity:0,y:20});f.observer.emit(el);
+    const finish=animation.onfinish;f.ctl.dispose();equal(animation.canceled,true,"cancel");
+    equal(animation.onfinish,null,"callback cleared");finish();equal(f.sets.length,1,"no stale write");
+  });
+  test("native API failure uses the original GSAP fallback",()=>{
+    const f=fixture();const el={animate(){throw Error("unsupported");}};
+    f.ctl.add(el,{opacity:0,y:20});f.observer.emit(el);equal(f.tweens.length,1,"fallback");
+    equal(f.tweens[0].props.duration,.6,"full fallback duration");
+  });
   test("timeline layout reads are batched and stable geometry skips writes",()=>{
     let hidden=false;let reads=0,writes=0,refresh=0;const order=[],frames=[];
     const style=()=>new Proxy({}, {set(o,k,v){writes++;order.push("write");o[k]=v;return true;}});

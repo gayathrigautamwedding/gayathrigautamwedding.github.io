@@ -140,24 +140,35 @@ async function runProfile(browser, profile) {
         "offscreen event remains concealed");
       await page.evaluate(sel => {
         const target = document.querySelector(sel);
+        const originalAnimate = Element.prototype.animate;
         const originalTo = window.gsap.to;
-        window.__revealProbe = [];
+        window.__revealProbe = { native: [], gsap: 0 };
+        Element.prototype.animate = function(frames, options) {
+          if (this === target) window.__revealProbe.native.push({ frames, options });
+          return originalAnimate.apply(this, arguments);
+        };
         window.gsap.to = function(element, vars) {
-          if (element === target) window.__revealProbe.push({
-            opacity: vars.opacity, duration: vars.duration, y: vars.y, x: vars.x
-          });
+          if (element === target) window.__revealProbe.gsap++;
           return originalTo.apply(this, arguments);
         };
-        window.__restoreRevealProbe = () => { window.gsap.to = originalTo; };
+        window.__restoreRevealProbe = () => {
+          Element.prototype.animate = originalAnimate;
+          window.gsap.to = originalTo;
+        };
       }, selector);
       await jump(page, selector);
       await visibleOpacity(page, selector);
+      await page.waitForFunction(sel => document.querySelector(sel).getAnimations().length === 0, selector);
       const reveals = await page.evaluate(() => {
         window.__restoreRevealProbe();
         return window.__revealProbe;
       });
-      assert.deepEqual(reveals, [{ opacity: 1, duration: .6, y: 0, x: 0 }],
-        "one full-duration fade-and-slide reveal");
+      assert.equal(reveals.gsap, 0, "no GSAP reveal ticker on mobile");
+      assert.deepEqual(reveals.native, [{
+        frames: [{ opacity: 0, transform: "translate(-20px, 20px)" },
+          { opacity: 1, transform: "translate(0px, 0px)" }],
+        options: { duration: 600, easing: "linear", fill: "both" }
+      }], "one full-duration native fade-and-slide reveal");
     }
     assert.equal(await page.locator("#events-list > article").count(), 7);
     assert.equal(await page.locator("#events-list > .timeline-dot").count(), 7);
