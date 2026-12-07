@@ -40,7 +40,7 @@ The names use Great Vibes with Cormorant Garamond Italic ampersands. Font files 
 The page styles are in `style.css`, and interaction logic is in `script.js`. On phone-sized screens, one intersection observer starts the section and card reveals. The vine reveals its stem without clipping the whole SVG on each scroll frame. Petals clear only their previous pixels, and the celebration canvas caps its resolution on high-density screens.
 The card opens with an optional bi-fold animation; the keyboard-only skip control opens it immediately. The original `assets/wedding-music.mp3` starts on the first opening gesture and can be controlled with the speaker button. Desktop playback uses the audio element's volume; Web Audio is used only when volume is not settable and the page is on HTTP(S). Section vines animate on scroll unless reduced motion is enabled.
 
-Open `index.html?musictest=1` to start the music 12 seconds before its end and hear the fade-out quickly. Normal visits still start at 5.5 seconds.
+Open `index.html?musictest=1` to start the music 12 seconds before its end and hear the fade-out quickly. Normal visits start at the 6.0-second position of the track, with target volume/gain 0.252 (30% below the previous 0.36). The opening gesture and 3-second fade-in / 4-second fade-out remain unchanged.
 
 ## Verification
 
