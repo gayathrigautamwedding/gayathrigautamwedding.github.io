@@ -55,6 +55,33 @@ async function runProfile(browser, profile) {
   try {
     await open(page);
     await page.screenshot({ path: path.join(output, name + "-hero.png") });
+    if (name === "mobile") {
+      // Assert a below-fold card stays hidden and runs the actual full tween
+      // when scrolled into view, rather than instantly snapping to opacity 1.
+      const selector = "#events-list > article:first-of-type";
+      assert.equal(await page.locator(selector).evaluate(el => Number(getComputedStyle(el).opacity)), 0,
+        "offscreen event remains concealed");
+      await page.evaluate(sel => {
+        const target = document.querySelector(sel);
+        const originalTo = window.gsap.to;
+        window.__revealProbe = [];
+        window.gsap.to = function(element, vars) {
+          if (element === target) window.__revealProbe.push({
+            opacity: vars.opacity, duration: vars.duration, y: vars.y, x: vars.x
+          });
+          return originalTo.apply(this, arguments);
+        };
+        window.__restoreRevealProbe = () => { window.gsap.to = originalTo; };
+      }, selector);
+      await jump(page, selector);
+      await visibleOpacity(page, selector);
+      const reveals = await page.evaluate(() => {
+        window.__restoreRevealProbe();
+        return window.__revealProbe;
+      });
+      assert.deepEqual(reveals, [{ opacity: 1, duration: .6, y: 0, x: 0 }],
+        "one full-duration fade-and-slide reveal");
+    }
     assert.equal(await page.locator("#events-list > article").count(), 7);
     assert.equal(await page.locator("#events-list > .timeline-dot").count(), 7);
     assert.equal(await page.locator("#events-list > article").first().locator("a").count(), 0);

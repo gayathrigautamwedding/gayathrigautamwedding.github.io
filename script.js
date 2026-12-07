@@ -1314,63 +1314,40 @@ function ensureVine() {
   });
 }
 
-// Two observers share a one-shot state machine. The lead region starts the
-// original animation just off-screen; the inner viewport prevents a fast swipe
-// from leaving an already visible card blank. No per-scroll layout polling.
-function createMobileRevealController(gsap, Observer, viewportHeight) {
+// Preserve the original surprise reveal: only animate after an item enters
+// the viewport. A single shared observer avoids per-scroll layout polling.
+function createMobileRevealController(gsap, Observer) {
   const states = new Map();
-  const lead = Math.max(100, Math.min(240, Math.round(viewportHeight * .25)));
-  const inset = Math.max(30, Math.round(viewportHeight * .15));
   let disposed = false;
 
-  function finish(element) {
-    const state = states.get(element);
-    if (!state || disposed) return;
-    state.tween?.kill();
-    states.delete(element);
-    early.unobserve(element);
-    visible.unobserve(element);
-    gsap.set(element, { opacity: 1, x: 0, y: 0 });
-  }
-
-  function start(element) {
-    const state = states.get(element);
-    if (!state || state.tween || disposed) return;
-    early.unobserve(element);
-    state.tween = gsap.to(element, {
-      opacity: 1, x: 0, y: 0, duration: .6, ease: "none",
-      onComplete: () => {
-        if (disposed || states.get(element) !== state) return;
-        states.delete(element);
-        visible.unobserve(element);
-      }
-    });
-  }
-
-  const early = new Observer(entries => {
+  const observer = new Observer(entries => {
     entries.forEach(entry => {
-      if (entry.isIntersecting) start(entry.target);
+      const element = entry.target;
+      const state = states.get(element);
+      if (!entry.isIntersecting || !state || state.started || disposed) return;
+      state.started = true;
+      observer.unobserve(element);
+      state.tween = gsap.to(element, {
+        opacity: 1, x: 0, y: 0, duration: .6, ease: "none",
+        onComplete: () => {
+          if (disposed || states.get(element) !== state) return;
+          states.delete(element);
+        }
+      });
     });
-  }, { rootMargin: `${lead}px 0px ${lead}px 0px` });
-  const visible = new Observer(entries => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) finish(entry.target);
-    });
-  }, { rootMargin: `-${inset}px 0px -${inset}px 0px` });
+  }, { rootMargin: "0px 0px -10% 0px" });
 
   return {
     add(element, from) {
       if (disposed || states.has(element)) return;
       gsap.set(element, from);
-      states.set(element, { tween: null });
-      early.observe(element);
-      visible.observe(element);
+      states.set(element, { started: false, tween: null });
+      observer.observe(element);
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      early.disconnect();
-      visible.disconnect();
+      observer.disconnect();
       states.forEach(state => state.tween?.kill());
       states.clear();
     }
@@ -1389,7 +1366,7 @@ document.addEventListener("DOMContentLoaded", () => {
     media.add("(prefers-reduced-motion: no-preference)", () => {
       const lightScroll = window.matchMedia("(hover: none) and (pointer: coarse)").matches || window.innerWidth <= 700;
       const mobileReveals = lightScroll && "IntersectionObserver" in window
-        ? createMobileRevealController(window.gsap, window.IntersectionObserver, window.innerHeight)
+        ? createMobileRevealController(window.gsap, window.IntersectionObserver)
         : null;
       const revealSelector = [
         "#couple > .eyebrow", "#couple > h2", "#couple > .couple-photo", "#couple .couple-grid > article",
