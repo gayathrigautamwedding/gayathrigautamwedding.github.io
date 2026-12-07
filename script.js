@@ -154,7 +154,7 @@ if (document.fonts) document.fonts.ready.then(() => {
 
 document.querySelector("#families-list").innerHTML = wedding.families.map(family => `
   <article class="family-card">
-    <img class="family-photo" src="assets/photo-placeholder.svg" data-photo="${family.photo}" data-srcset="${family.photo} ${family.photoWidth}w, ${family.photoLarge} 1599w" sizes="(max-width: 600px) calc(100vw - 76px), 470px" alt="${family.alt}" width="${family.photoWidth}" height="${family.photoHeight}" loading="lazy">
+    <img class="family-photo" src="assets/photo-placeholder.svg" data-photo="${family.photo}" data-srcset="${family.photo} ${family.photoWidth}w, ${family.photoLarge} 1599w" sizes="(max-width: 600px) calc(100vw - 76px), 470px" alt="${family.alt}" width="${family.photoWidth}" height="${family.photoHeight}" loading="lazy" decoding="async">
     <h3>${family.title}</h3>
     <p>${family.details}</p>
   </article>

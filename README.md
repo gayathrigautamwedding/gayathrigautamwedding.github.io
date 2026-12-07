@@ -45,3 +45,19 @@ Open `index.html?musictest=1` to start the music 12 seconds before its end and h
 ## Verification
 
 On 7 December 2026, syntax and source searches passed. Headless Chrome checks at 390×844 and 1440×800 confirmed that the cover opens, all three couple photos load from WebP, the Haldi card has no map link, and there is no horizontal overflow or console error in the candidate page. Screenshots of the event cards and countdown were compared with the previous live version. A physical iPhone Safari performance trace remains to be run.
+
+## Resource-loading baseline (PR 1)
+
+GSAP and ScrollTrigger are served from `assets/vendor/` at the existing pinned version 3.12.5, with their upstream license headers intact. The cover seal is high priority and the first couple photograph is requested early at low priority; remaining photographs retain lazy loading. Family photos request asynchronous decoding. The Google Fonts stylesheet, audio track, image files, animation logic and CSS are unchanged. The updated application script has a new cache-busting URL; the versioned vendor filenames can be reused across releases. GitHub Pages controls response cache headers.
+
+For a repeatable cold/warm comparison, serve the baseline and candidate from separate local HTTP ports and run the Playwright harness (Node 20+):
+
+```sh
+# From the repository root; installs testing tools locally, not on the guest website.
+npm install --no-save --no-package-lock playwright
+npx playwright install chromium webkit
+node tests/performance-baseline.cjs http://localhost:8000/ http://localhost:8001/
+BROWSER=webkit node tests/performance-baseline.cjs http://localhost:8000/ http://localhost:8001/
+```
+
+The harness records resource transfer sizes, navigation/paint timing, cover opening time, supported long-task observations and screenshots. It checks that all five invitation photographs load, the envelope opens, music controls appear, and there is no horizontal overflow. It is a lab comparison, not a real-iPhone or field INP benchmark. Results and screenshots are saved outside the site under a temporary directory. Font self-hosting and audio transcoding require source/version and quality checks and are intentionally deferred. Do not claim a measured improvement before running the comparison.
