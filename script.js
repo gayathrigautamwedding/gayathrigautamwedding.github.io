@@ -865,7 +865,6 @@ let vineRebuildTimer = null;
 let vineRebuildForced = false;
 let vineFrame = null;
 let vinePendingProgress = 1;
-let vineHeadIndex = 0;
 
 function seededRandom(seed) {
   let value = seed >>> 0;
@@ -883,23 +882,25 @@ function overlaps(a, b) {
 }
 
 function getVineKeepouts(zoneRect) {
+  // Cache cumulative ancestor translations for this layout read only.
+  const shifts = new Map([[ivoryZone, { x: 0, y: 0 }]]);
+  function translation(element) {
+    if (!element || !window.DOMMatrixReadOnly || !window.getComputedStyle) return { x: 0, y: 0 };
+    if (shifts.has(element)) return shifts.get(element);
+    const parent = translation(element.parentElement);
+    const transform = window.getComputedStyle(element).transform;
+    const matrix = transform === "none" ? null : new window.DOMMatrixReadOnly(transform);
+    const result = { x: parent.x + (matrix?.m41 || 0), y: parent.y + (matrix?.m42 || 0) };
+    shifts.set(element, result);
+    return result;
+  }
   return Array.from(ivoryZone.querySelectorAll("h1, h2, h3, h4, p, label, button, a, strong, span, figcaption, small, time"))
     .filter(element => element.textContent.trim() && !element.closest("article, .couple-photo, .couple-portrait"))
     .map(element => {
       const range = document.createRange();
       range.selectNodeContents(element);
       const rect = element.matches("button, a") ? element.getBoundingClientRect() : range.getBoundingClientRect();
-      let shiftX = 0;
-      let shiftY = 0;
-      if (window.DOMMatrixReadOnly && window.getComputedStyle) {
-        for (let ancestor = element; ancestor && ancestor !== ivoryZone; ancestor = ancestor.parentElement) {
-          const transform = window.getComputedStyle(ancestor).transform;
-          if (transform === "none") continue;
-          const matrix = new window.DOMMatrixReadOnly(transform);
-          shiftX += matrix.m41;
-          shiftY += matrix.m42;
-        }
-      }
+      const { x: shiftX, y: shiftY } = translation(element);
       return {
         left: rect.left - zoneRect.left - shiftX - 14,
         right: rect.right - zoneRect.left - shiftX + 14,
@@ -943,6 +944,8 @@ function vineLengthAtY(y, geometry = vineGeometry) {
 }
 
 function setVineLeaf(node, growth) {
+  if (node.growth === growth) return;
+  node.growth = growth;
   const scale = .3 + .7 * growth;
   node.leaf.setAttribute("transform", `translate(${node.x} ${node.y}) rotate(${node.angle}) scale(${node.scale * scale})`);
   node.leaf.style.opacity = String(.3 * growth);
@@ -952,25 +955,37 @@ function setVineLeaf(node, growth) {
   }
 }
 
+// First leaf whose normalized position is at or beyond the boundary.
+function vineLowerBound(nodes, boundary) {
+  let low = 0;
+  let high = nodes.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (nodes[middle].at < boundary) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 function applyVineProgress(progress) {
   if (!vineGeometry) return;
   const amount = Math.max(0, Math.min(1, progress));
-  if (Math.abs(amount - vineGeometry.progress) < .0001) return;
+  const previous = vineGeometry.progress;
+  if (amount === previous ||
+      (amount > 0 && amount < 1 && Math.abs(amount - previous) < .0001)) return;
   vineGeometry.progress = amount;
   vineGeometry.stem.style.strokeDasharray = amount === 1
     ? "none" : `${amount * vineGeometry.stemLength} ${vineGeometry.stemLength}`;
   const nodes = vineGeometry.nodes;
   const ramp = Math.min(.012, 24 / vineGeometry.length);
-  let nextHead = vineHeadIndex;
-  while (nextHead < nodes.length && nodes[nextHead].at <= amount + ramp) nextHead += 1;
-  while (nextHead > 0 && nodes[nextHead - 1].at > amount + ramp) nextHead -= 1;
-  const first = Math.max(0, Math.min(vineHeadIndex, nextHead) - 2);
-  const last = Math.min(nodes.length, Math.max(vineHeadIndex, nextHead) + 2);
+  // Only leaves whose growth can have changed are visited. Large jumps and
+  // backwards scrolling still visit every crossed leaf, including the tip.
+  const first = vineLowerBound(nodes, Math.min(previous, amount) - ramp);
+  const last = vineLowerBound(nodes, Math.max(previous, amount));
   for (let index = first; index < last; index += 1) {
     const growth = Math.max(0, Math.min(1, (amount - nodes[index].at) / ramp));
     setVineLeaf(nodes[index], growth);
   }
-  vineHeadIndex = nextHead;
 }
 
 function queueVineProgress(progress) {
@@ -983,14 +998,33 @@ function queueVineProgress(progress) {
 }
 
 function updateVineFromScroll() {
-  if (!vineGeometry) return;
+  if (!vineGeometry || reducedMotionPreference.matches || !window.gsap || !window.ScrollTrigger) return;
   const viewportHeight = window.innerHeight;
+  const scrollY = window.scrollY;
   const normalTip = viewportHeight * .35;
-  const endOnScreen = vineGeometry.top + vineGeometry.endY - window.scrollY;
+  const endOnScreen = vineGeometry.top + vineGeometry.endY - scrollY;
   const catchUp = Math.max(0, Math.min(1, (viewportHeight * 1.5 - endOnScreen) / (viewportHeight * .85)));
   const easedCatchUp = catchUp * catchUp * (3 - 2 * catchUp);
-  const tipY = window.scrollY + normalTip + (endOnScreen - normalTip) * easedCatchUp - vineGeometry.top;
+  const tipY = scrollY + normalTip + (endOnScreen - normalTip) * easedCatchUp - vineGeometry.top;
   queueVineProgress(vineLengthAtY(tipY) / vineGeometry.length);
+}
+
+function createVineStrokeGradient(height, gapTop, gapBottom) {
+  const gradient = document.createElementNS(svgNamespace, "linearGradient");
+  gradient.setAttribute("id", "vine-countdown-stroke");
+  gradient.setAttribute("gradientUnits", "userSpaceOnUse");
+  gradient.setAttribute("x1", "0");
+  gradient.setAttribute("y1", "0");
+  gradient.setAttribute("x2", "0");
+  gradient.setAttribute("y2", String(height));
+  [[0, 1], [gapTop - 18, 1], [gapTop, 0], [gapBottom, 0], [gapBottom + 18, 1], [height, 1]].forEach(([y, opacity]) => {
+    const stop = document.createElementNS(svgNamespace, "stop");
+    stop.setAttribute("offset", `${Math.max(0, Math.min(100, y / height * 100))}%`);
+    stop.style.stopColor = "var(--gold)";
+    stop.setAttribute("stop-opacity", String(opacity));
+    gradient.append(stop);
+  });
+  return gradient;
 }
 
 function rebuildVine(force = false, refreshScroll = true) {
@@ -1000,7 +1034,10 @@ function rebuildVine(force = false, refreshScroll = true) {
   if (!width || !height) return;
   const top = zoneRect.top + window.scrollY;
   if (!force && vineGeometry && Math.abs(vineGeometry.width - width) < .5 &&
-      Math.abs(vineGeometry.height - height) < .5 && Math.abs(vineGeometry.top - top) < .5) {
+      Math.abs(vineGeometry.height - height) < .5) {
+    // A toolbar or hero-height change can move the whole zone without changing
+    // its local geometry. Reuse the path, leaf positions and keepouts.
+    vineGeometry.top = top;
     updateVineFromScroll();
     return;
   }
@@ -1051,38 +1088,15 @@ function rebuildVine(force = false, refreshScroll = true) {
   vineSvg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   vineSvg.setAttribute("preserveAspectRatio", "none");
   const defs = document.createElementNS(svgNamespace, "defs");
-  const gradient = document.createElementNS(svgNamespace, "linearGradient");
-  gradient.setAttribute("id", "vine-countdown-gap");
-  gradient.setAttribute("gradientUnits", "userSpaceOnUse");
-  gradient.setAttribute("x1", "0");
-  gradient.setAttribute("y1", "0");
-  gradient.setAttribute("x2", "0");
-  gradient.setAttribute("y2", String(height));
-  [[0, "white"], [gapTop - 18, "white"], [gapTop, "black"], [gapBottom, "black"], [gapBottom + 18, "white"], [height, "white"]].forEach(([y, color]) => {
-    const stop = document.createElementNS(svgNamespace, "stop");
-    stop.setAttribute("offset", `${Math.max(0, Math.min(100, y / height * 100))}%`);
-    stop.setAttribute("stop-color", color);
-    gradient.append(stop);
-  });
-  const mask = document.createElementNS(svgNamespace, "mask");
-  mask.setAttribute("id", "vine-countdown-mask");
-  mask.setAttribute("mask-type", "luminance");
-  mask.setAttribute("maskUnits", "userSpaceOnUse");
-  mask.setAttribute("x", "0");
-  mask.setAttribute("y", "0");
-  mask.setAttribute("width", String(width));
-  mask.setAttribute("height", String(height));
-  const visible = document.createElementNS(svgNamespace, "rect");
-  visible.setAttribute("width", String(width));
-  visible.setAttribute("height", String(height));
-  visible.setAttribute("fill", "url(#vine-countdown-gap)");
-  mask.append(visible);
-  defs.append(gradient, mask);
+  const gradient = createVineStrokeGradient(height, gapTop, gapBottom);
+  defs.append(gradient);
   const vineGroup = document.createElementNS(svgNamespace, "g");
   const stem = document.createElementNS(svgNamespace, "path");
   stem.setAttribute("class", "vine-stem");
   stem.setAttribute("d", path);
-  stem.setAttribute("mask", "url(#vine-countdown-mask)");
+  // Direct stroke alpha preserves the countdown fade without compositing a
+  // full-page luminance mask. The stylesheet still supplies width and opacity.
+  stem.style.stroke = "url(#vine-countdown-stroke)";
   const animated = Boolean(window.gsap && window.ScrollTrigger && !reducedMotionPreference.matches);
   const parts = [stem];
   const nodes = [];
@@ -1134,7 +1148,6 @@ function rebuildVine(force = false, refreshScroll = true) {
   nodes.sort((a, b) => a.at - b.at);
   vineGroup.append(...parts);
   vineSvg.replaceChildren(defs, vineGroup);
-  vineHeadIndex = 0;
   vineGeometry = { top, width, height, endY, length: totalLength, lookup, nodes, stem, stemLength: stem.getTotalLength(), progress: -1, keepouts };
   if (animated) updateVineFromScroll();
   else applyVineProgress(1);
@@ -1165,8 +1178,11 @@ function ensureVine() {
     vineResizeObserver.observe(ivoryZone);
   }
   reducedMotionPreference.addEventListener("change", () => {
-    if (reducedMotionPreference.matches || !window.gsap || !window.ScrollTrigger) applyVineProgress(1);
-    else updateVineFromScroll();
+    if (reducedMotionPreference.matches || !window.gsap || !window.ScrollTrigger) {
+      if (vineFrame !== null) window.cancelAnimationFrame(vineFrame);
+      vineFrame = null;
+      applyVineProgress(1);
+    } else updateVineFromScroll();
   });
 }
 
