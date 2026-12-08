@@ -16,6 +16,7 @@ jobs:
           node --check script.js
           node --check data.js
           for test in tests/envelope-opening.cjs tests/scroll-reveals.cjs tests/vine-rendering.cjs tests/background-effects.cjs; do node "$test" || exit 1; done
+          node tests/audio-assets.cjs
   browser-validation:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
