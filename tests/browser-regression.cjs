@@ -172,7 +172,12 @@ async function runProfile(browser, profile) {
     }
     assert.equal(await page.locator("#events-list > article").count(), 7);
     assert.equal(await page.locator("#events-list > .timeline-dot").count(), 7);
-    assert.equal(await page.locator("#events-list > article").first().locator("a").count(), 0);
+    const haldi = page.locator("#events-list > article").first();
+    assert.equal(await haldi.locator("h3").textContent(), "Haldi");
+    assert.equal(await haldi.locator(".event-address").textContent(), "4F, Mhada Complex, Virar West");
+    assert.equal(await haldi.locator("a.event-map-link").count(), 1);
+    assert.equal(await haldi.locator("a.event-map-link").getAttribute("href"),
+      "https://maps.google.com/?q=4F,+Mhada+Complex,+Virar+West");
     assert.equal(await page.locator("#events-list > article").last().locator("a").count(), 1);
     const photos = page.locator(".couple-photo img, .couple-portrait img, .family-photo");
     assert.equal(await photos.count(), 5);
